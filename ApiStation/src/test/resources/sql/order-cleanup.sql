@@ -1,0 +1,12 @@
+DROP TABLE IF EXISTS sms_message;
+DROP TABLE IF EXISTS sms_number;
+DROP TABLE IF EXISTS sms_order_provider_attempt;
+DROP TABLE IF EXISTS provider;
+DROP TABLE IF EXISTS sms_order_status_log;
+DROP TABLE IF EXISTS sms_order;
+DROP TABLE IF EXISTS wallet_transaction;
+DROP TABLE IF EXISTS wallet_recharge_order;
+DROP TABLE IF EXISTS wallet_account;
+DROP TABLE IF EXISTS product_sku;
+DROP TABLE IF EXISTS product_service;
+DROP TABLE IF EXISTS product_country;

@@ -1,0 +1,47 @@
+# Local credentials and secret material
+/mysql信息.txt
+.env
+.env.*
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# IDE and operating-system state
+/.idea/
+*.iml
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local caches and dependencies
+/.npm-cache/
+**/node_modules/
+**/.npm-cache/
+**/.vite/
+
+# Build and test output
+**/target/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+*.log
+
+# Database backup and archive artifacts
+*.bak
+*.dump
+*.sql.gz
+*.zip
+*.7z
+*.tar
+*.tar.gz
+**/backups/
+**/backup-artifacts/
+
+# Server-local deployment state
+deployment-state.json
+**/releases/

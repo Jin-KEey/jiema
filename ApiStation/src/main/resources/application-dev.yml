@@ -1,0 +1,72 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/api_station?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      minimum-idle: 2
+      maximum-pool-size: 10
+      connection-timeout: 30000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 3s
+      timeout: 3s
+
+logging:
+  level:
+    root: INFO
+    com.apistation: DEBUG
+
+apistation:
+  risk:
+    rate-limit:
+      enabled: ${APISTATION_RISK_RATE_LIMIT_ENABLED:false}
+  openapi:
+    client-secret-protection:
+      enabled: ${APISTATION_API_CLIENT_SECRET_PROTECTION_ENABLED:false}
+      active-encryption-key: ${APISTATION_API_CLIENT_SECRET_PROTECTION_ACTIVE_ENCRYPTION_KEY:}
+      active-key-version: ${APISTATION_API_CLIENT_SECRET_PROTECTION_ACTIVE_KEY_VERSION:}
+      previous-encryption-key: ${APISTATION_API_CLIENT_SECRET_PROTECTION_PREVIOUS_ENCRYPTION_KEY:}
+      previous-key-version: ${APISTATION_API_CLIENT_SECRET_PROTECTION_PREVIOUS_KEY_VERSION:}
+    signature:
+      enabled: ${APISTATION_OPENAPI_SIGNATURE_ENABLED:false}
+      allowed-clock-skew: ${APISTATION_OPENAPI_SIGNATURE_ALLOWED_CLOCK_SKEW:5m}
+      nonce-retention: ${APISTATION_OPENAPI_SIGNATURE_NONCE_RETENTION:15m}
+      max-body-bytes: ${APISTATION_OPENAPI_SIGNATURE_MAX_BODY_BYTES:1048576}
+      cleanup-batch-size: ${APISTATION_OPENAPI_SIGNATURE_CLEANUP_BATCH_SIZE:1000}
+      cleanup-initial-delay: ${APISTATION_OPENAPI_SIGNATURE_CLEANUP_INITIAL_DELAY:1m}
+      cleanup-fixed-delay: ${APISTATION_OPENAPI_SIGNATURE_CLEANUP_FIXED_DELAY:1m}
+    traffic:
+      rate-limit-enabled: ${APISTATION_OPENAPI_RATE_LIMIT_ENABLED:false}
+      request-log-enabled: ${APISTATION_OPENAPI_REQUEST_LOG_ENABLED:false}
+  provider:
+    flow:
+      enabled: ${APISTATION_PROVIDER_FLOW_ENABLED:true}
+      initial-delay: ${APISTATION_PROVIDER_FLOW_INITIAL_DELAY:1s}
+      fixed-delay: ${APISTATION_PROVIDER_FLOW_FIXED_DELAY:1s}
+      batch-size: ${APISTATION_PROVIDER_FLOW_BATCH_SIZE:50}
+    release:
+      enabled: ${APISTATION_PROVIDER_RELEASE_ENABLED:true}
+      initial-delay: ${APISTATION_PROVIDER_RELEASE_INITIAL_DELAY:2s}
+      fixed-delay: ${APISTATION_PROVIDER_RELEASE_FIXED_DELAY:5s}
+      batch-size: ${APISTATION_PROVIDER_RELEASE_BATCH_SIZE:50}
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

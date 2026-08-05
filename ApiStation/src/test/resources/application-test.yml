@@ -1,0 +1,71 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:api_station;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+    hikari:
+      maximum-pool-size: 4
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+  flyway:
+    enabled: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 3s
+      timeout: 3s
+      repositories:
+        enabled: false
+
+management:
+  health:
+    redis:
+      enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.apistation: INFO
+
+apistation:
+  alerting:
+    enabled: false
+  risk:
+    rate-limit:
+      enabled: false
+  openapi:
+    client-secret-protection:
+      enabled: true
+      active-encryption-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      active-key-version: test-v1
+    signature:
+      enabled: false
+      allowed-clock-skew: 5m
+      nonce-retention: 15m
+      max-body-bytes: 1048576
+      cleanup-batch-size: 1000
+      cleanup-initial-delay: 1h
+      cleanup-fixed-delay: 1h
+    traffic:
+      rate-limit-enabled: false
+      request-log-enabled: false
+  provider:
+    flow:
+      enabled: false
+    release:
+      enabled: false
+  order:
+    timeout:
+      enabled: false

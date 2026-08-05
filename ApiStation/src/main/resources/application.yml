@@ -1,0 +1,114 @@
+spring:
+  application:
+    name: ApiStation
+  profiles:
+    default: dev
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  jpa:
+    open-in-view: false
+  data:
+    redis:
+      repositories:
+        enabled: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+    session:
+      timeout: ${SESSION_TIMEOUT:30m}
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+management:
+  health:
+    redis:
+      enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: ApiStation 短信服务中转站
+    version: '@project.version@'
+    java-version: 21
+
+apistation:
+  alerting:
+    enabled: ${APISTATION_ALERTING_ENABLED:false}
+    initial-delay: ${APISTATION_ALERTING_INITIAL_DELAY:30s}
+    fixed-delay: ${APISTATION_ALERTING_FIXED_DELAY:30s}
+    provider-consecutive-failures:
+      threshold: ${APISTATION_ALERT_PROVIDER_FAILURE_THRESHOLD:3}
+      window: ${APISTATION_ALERT_PROVIDER_FAILURE_WINDOW:2m}
+      recovery-window: ${APISTATION_ALERT_PROVIDER_FAILURE_RECOVERY_WINDOW:2m}
+      cooldown: ${APISTATION_ALERT_PROVIDER_FAILURE_COOLDOWN:10m}
+    mysql-unavailable:
+      threshold: ${APISTATION_ALERT_MYSQL_UNAVAILABLE_THRESHOLD:2}
+      window: ${APISTATION_ALERT_MYSQL_UNAVAILABLE_WINDOW:1m}
+      recovery-window: ${APISTATION_ALERT_MYSQL_UNAVAILABLE_RECOVERY_WINDOW:1m}
+      cooldown: ${APISTATION_ALERT_MYSQL_UNAVAILABLE_COOLDOWN:5m}
+    redis-unavailable:
+      threshold: ${APISTATION_ALERT_REDIS_UNAVAILABLE_THRESHOLD:2}
+      window: ${APISTATION_ALERT_REDIS_UNAVAILABLE_WINDOW:1m}
+      recovery-window: ${APISTATION_ALERT_REDIS_UNAVAILABLE_RECOVERY_WINDOW:1m}
+      cooldown: ${APISTATION_ALERT_REDIS_UNAVAILABLE_COOLDOWN:5m}
+    traffic-protection-unavailable:
+      threshold: ${APISTATION_ALERT_TRAFFIC_UNAVAILABLE_THRESHOLD:3}
+      window: ${APISTATION_ALERT_TRAFFIC_UNAVAILABLE_WINDOW:2m}
+      recovery-window: ${APISTATION_ALERT_TRAFFIC_UNAVAILABLE_RECOVERY_WINDOW:2m}
+      cooldown: ${APISTATION_ALERT_TRAFFIC_UNAVAILABLE_COOLDOWN:10m}
+    order-funds-anomaly:
+      threshold: ${APISTATION_ALERT_ORDER_FUNDS_THRESHOLD:2}
+      window: ${APISTATION_ALERT_ORDER_FUNDS_WINDOW:5m}
+      recovery-window: ${APISTATION_ALERT_ORDER_FUNDS_RECOVERY_WINDOW:5m}
+      cooldown: ${APISTATION_ALERT_ORDER_FUNDS_COOLDOWN:15m}
+    batch-job-failure:
+      threshold: ${APISTATION_ALERT_BATCH_JOB_FAILURE_THRESHOLD:1}
+      window: ${APISTATION_ALERT_BATCH_JOB_FAILURE_WINDOW:5m}
+      recovery-window: ${APISTATION_ALERT_BATCH_JOB_FAILURE_RECOVERY_WINDOW:5m}
+      cooldown: ${APISTATION_ALERT_BATCH_JOB_FAILURE_COOLDOWN:15m}
+    traffic-rejection-surge:
+      threshold: ${APISTATION_ALERT_TRAFFIC_REJECTION_THRESHOLD:100}
+      window: ${APISTATION_ALERT_TRAFFIC_REJECTION_WINDOW:5m}
+      recovery-window: ${APISTATION_ALERT_TRAFFIC_REJECTION_RECOVERY_WINDOW:5m}
+      cooldown: ${APISTATION_ALERT_TRAFFIC_REJECTION_COOLDOWN:15m}
+
+logging:
+  charset:
+    console: UTF-8
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} level=%-5level app=${spring.application.name} requestId=%X{requestId:--} thread=%thread logger=%logger{36} msg=%msg%n"
