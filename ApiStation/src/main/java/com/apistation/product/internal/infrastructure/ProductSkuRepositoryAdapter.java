@@ -3,11 +3,13 @@ package com.apistation.product.internal.infrastructure;
 import com.apistation.product.api.CountryStatus;
 import com.apistation.product.api.ServiceStatus;
 import com.apistation.product.api.SkuStatus;
+import com.apistation.product.api.ProductSkuTypeReader;
 import com.apistation.product.internal.domain.ProductSku;
 import com.apistation.product.internal.domain.ProductSkuRepository;
 import com.apistation.product.internal.domain.ProductSkuSearchCriteria;
 import com.apistation.product.internal.domain.ProductSkuSearchResult;
 import com.apistation.product.internal.domain.SellableProductSearchCriteria;
+import com.apistation.product.internal.domain.SkuDependencyImpact;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,7 +21,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 @Repository
-class ProductSkuRepositoryAdapter implements ProductSkuRepository {
+class ProductSkuRepositoryAdapter implements ProductSkuRepository, ProductSkuTypeReader {
 
     private static final Sort STABLE_SORT = Sort.by(Sort.Direction.ASC, "sortNo")
             .and(Sort.by(Sort.Direction.ASC, "id"));
@@ -53,6 +55,16 @@ class ProductSkuRepositoryAdapter implements ProductSkuRepository {
     }
 
     @Override
+    public Optional<com.apistation.product.api.ProductType> findProductTypeById(Long skuId) {
+        return jpaRepository.findByIdAndDeletedFalse(skuId).map(ProductSku::productType);
+    }
+
+    @Override
+    public Optional<ProductSku> findByIdIncludingDeleted(Long skuId) {
+        return jpaRepository.findByIdAndDeletedTrue(skuId);
+    }
+
+    @Override
     public Optional<ProductSku> findBySkuCode(String skuCode) {
         return jpaRepository.findBySkuCodeAndDeletedFalse(skuCode);
     }
@@ -63,11 +75,55 @@ class ProductSkuRepositoryAdapter implements ProductSkuRepository {
     }
 
     @Override
+    public SkuDependencyImpact deactivateDependencies(Long skuId) {
+        int providerMappings = jdbcTemplate.update(
+                "update provider_product_mapping "
+                        + "set status = 'INACTIVE', version = version + 1, updated_at = current_timestamp "
+                        + "where product_sku_id = ? and status <> 'INACTIVE'",
+                skuId);
+        int routeRules = jdbcTemplate.update(
+                "update provider_route_rule "
+                        + "set status = 'INACTIVE', version = version + 1, updated_at = current_timestamp "
+                        + "where product_sku_id = ? and status <> 'INACTIVE'",
+                skuId);
+        return new SkuDependencyImpact(providerMappings, routeRules);
+    }
+
+    @Override
+    public SkuDependencyImpact deletePermanently(ProductSku productSku) {
+        int routeRules = jdbcTemplate.update(
+                "delete from provider_route_rule where product_sku_id = ?",
+                productSku.id());
+        int providerMappings = jdbcTemplate.update(
+                "delete from provider_product_mapping where product_sku_id = ?",
+                productSku.id());
+        jpaRepository.delete(productSku);
+        jpaRepository.flush();
+        return new SkuDependencyImpact(providerMappings, routeRules);
+    }
+
+    @Override
     public ProductSkuSearchResult search(
             ProductSkuSearchCriteria criteria,
             int page,
             int size) {
-        Specification<ProductSku> specification = notDeleted();
+        return search(criteria, page, size, false);
+    }
+
+    @Override
+    public ProductSkuSearchResult searchDeleted(
+            ProductSkuSearchCriteria criteria,
+            int page,
+            int size) {
+        return search(criteria, page, size, true);
+    }
+
+    private ProductSkuSearchResult search(
+            ProductSkuSearchCriteria criteria,
+            int page,
+            int size,
+            boolean deleted) {
+        Specification<ProductSku> specification = deleted ? deleted() : notDeleted();
         if (criteria.status() != null) {
             specification = specification.and((root, query, builder) ->
                     builder.equal(root.get("status"), criteria.status()));
@@ -159,6 +215,10 @@ class ProductSkuRepositoryAdapter implements ProductSkuRepository {
 
     private static Specification<ProductSku> notDeleted() {
         return (root, query, builder) -> builder.isFalse(root.get("deleted"));
+    }
+
+    private static Specification<ProductSku> deleted() {
+        return (root, query, builder) -> builder.isTrue(root.get("deleted"));
     }
 
     private static Specification<ProductSku> sellable() {

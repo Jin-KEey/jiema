@@ -117,9 +117,10 @@ class SmsOrderRepositoryAdapter implements SmsOrderRepository {
             String pattern = "%" + escapeLike(criteria.keyword().toLowerCase(Locale.ROOT)) + "%";
             specification = specification.and((root, query, builder) -> builder.or(
                     builder.like(builder.lower(root.<String>get("orderNo")), pattern, '\\'),
-                    builder.like(builder.lower(root.<String>get("countryCodeSnapshot")), pattern, '\\'),
-                    builder.like(builder.lower(root.<String>get("serviceCodeSnapshot")), pattern, '\\'),
-                    builder.like(builder.lower(root.<String>get("skuNameSnapshot")), pattern, '\\')));
+                        builder.like(builder.lower(root.<String>get("countryCodeSnapshot")), pattern, '\\'),
+                        builder.like(builder.lower(root.<String>get("serviceCodeSnapshot")), pattern, '\\'),
+                        builder.like(builder.lower(root.<String>get("skuNameSnapshot")), pattern, '\\'),
+                        builder.like(builder.lower(root.<String>get("receptionKeyword")), pattern, '\\')));
         }
         if (criteria.createdFrom() != null) {
             specification = specification.and((root, query, builder) ->
@@ -128,6 +129,14 @@ class SmsOrderRepositoryAdapter implements SmsOrderRepository {
         if (criteria.createdTo() != null) {
             specification = specification.and((root, query, builder) ->
                     builder.lessThan(root.get("createdAt"), criteria.createdTo()));
+        }
+        if (criteria.visibleCreatedAfter() != null) {
+            specification = specification.and((root, query, builder) ->
+                    builder.greaterThan(root.get("createdAt"), criteria.visibleCreatedAfter()));
+        }
+        if (criteria.visibleExpiresAfter() != null) {
+            specification = specification.and((root, query, builder) ->
+                    builder.greaterThan(root.get("expiresAt"), criteria.visibleExpiresAfter()));
         }
         Sort sort = Sort.by(Sort.Direction.DESC, "createdAt")
                 .and(Sort.by(Sort.Direction.DESC, "id"));

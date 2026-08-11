@@ -15,5 +15,10 @@ record OpenApiOrderCreateRequest(
                 description = "用户范围业务幂等键；相同键只能绑定同一 SKU",
                 example = "order-example-001",
                 maxLength = 128)
-        @NotBlank @Size(max = 128) String idempotencyKey) {
+        @NotBlank @Size(max = 128) String idempotencyKey,
+        @Schema(
+                description = "GENERAL_SMS 商品必填的短信关键词；验证码商品不填写",
+                example = "网易",
+                maxLength = 128)
+        @Size(max = 128) String receptionKeyword) {
 }

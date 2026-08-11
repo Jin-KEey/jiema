@@ -121,7 +121,8 @@ class OpenApiOrderController {
                 request.skuCode(),
                 request.idempotencyKey(),
                 httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                MDC.get("requestId"),
+                request.receptionKeyword()));
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status)
                 .body(ApiResponse.success(OrderResponse.from(result.order())));
@@ -169,6 +170,7 @@ class OpenApiOrderController {
             @Parameter(description = "每页 1–100 条", example = "20")
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         ApiClientPrincipal requiredPrincipal = requirePrincipal(principal);
+        orderReader.getOwned(requiredPrincipal.userId(), orderNo);
         CustomerSmsMessageReader messageReader = messageReaderProvider.getIfAvailable();
         if (messageReader == null) {
             throw new BusinessException(MessageErrorCode.PROTECTION_UNAVAILABLE);

@@ -128,7 +128,7 @@ class OpenApiOrderQueryMySqlIntegrationTests {
             Fixture fixture = insertFixture(
                     ownerId, countryCode, serviceCode, skuCode, providerCode, orderNo, suffix);
 
-            assertEquals(10, jdbcTemplate.queryForObject(
+            assertEquals(18, jdbcTemplate.queryForObject(
                     "select count(*) from flyway_schema_history where success = 1", Integer.class));
             assertEquals(3, jdbcTemplate.queryForObject("""
                     select count(*) from information_schema.columns

@@ -7,6 +7,7 @@ import com.apistation.provider.internal.domain.ProviderHistoryReader;
 import com.apistation.provider.internal.domain.ProviderReconciliationRepository;
 import com.apistation.provider.internal.domain.ProviderReferenceHasher;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -18,13 +19,25 @@ import java.time.Clock;
 @Configuration(proxyBeanMethods = false)
 @Profile("prod")
 @ConditionalOnProperty(prefix = "apistation.provider.luban", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "apistation.provider.credentials", name = "provider-code", havingValue = "LUBAN")
 @EnableConfigurationProperties(LubanProviderProperties.class)
 class LubanProviderConfiguration {
 
+    /**
+     * The Luban adapter uses the Jackson 2 streaming API for its strict,
+     * bounded response parser. Spring Boot 4's default MVC mapper is Jackson
+     * 3, so the adapter needs an explicit, isolated mapper bean instead of
+     * relying on MVC auto-configuration.
+     */
+    @Bean(name = "lubanObjectMapper")
+    com.fasterxml.jackson.databind.ObjectMapper lubanObjectMapper() {
+        return new com.fasterxml.jackson.databind.ObjectMapper();
+    }
+
     @Bean
     LubanApiClient lubanApiClient(
-            ObjectMapper objectMapper,
-            ProviderCredentialVault credentialVault,
+            @Qualifier("lubanObjectMapper") ObjectMapper objectMapper,
+            @Qualifier("providerCredentialVault") ProviderCredentialVault credentialVault,
             LubanProviderProperties properties) {
         return new LubanApiClient(objectMapper, credentialVault, properties);
     }
@@ -58,7 +71,8 @@ class LubanProviderConfiguration {
     }
 
     @Bean
-    ProviderReferenceHasher providerReferenceHasher(ProviderCredentialVault credentialVault) {
+    ProviderReferenceHasher providerReferenceHasher(
+            @Qualifier("providerCredentialVault") ProviderCredentialVault credentialVault) {
         return new LubanProviderReferenceHasher(credentialVault);
     }
 

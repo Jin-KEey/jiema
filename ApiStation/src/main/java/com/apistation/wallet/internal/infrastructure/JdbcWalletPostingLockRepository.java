@@ -20,4 +20,13 @@ class JdbcWalletPostingLockRepository implements WalletPostingLockRepository {
                 Long.class,
                 userId).isEmpty();
     }
+
+    @Override
+    public boolean lockUserForAccount(Long accountId) {
+        Long userId = jdbcTemplate.query(
+                "select user_id from wallet_account where id = ?",
+                statement -> statement.setLong(1, accountId),
+                result -> result.next() ? result.getLong(1) : null);
+        return userId != null && lockUser(userId);
+    }
 }

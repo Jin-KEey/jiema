@@ -15,7 +15,10 @@ public record SmsNumberAcquisitionRequest(
         String serviceCode,
         String operatorCode,
         String idempotencyKey,
-        Instant deadlineAt
+        Instant deadlineAt,
+        SmsProductMode productType,
+        String receptionKeyword,
+        String externalProductUid
 ) {
 
     public SmsNumberAcquisitionRequest {
@@ -31,6 +34,30 @@ public record SmsNumberAcquisitionRequest(
         operatorCode = SmsProviderContractRules.optionalCode(operatorCode, "operatorCode", 64);
         idempotencyKey = SmsProviderContractRules.identifier(idempotencyKey, "idempotencyKey", 128);
         deadlineAt = SmsProviderContractRules.required(deadlineAt, "deadlineAt");
+        productType = SmsProviderContractRules.required(productType, "productType");
+        receptionKeyword = normalizeKeyword(productType, receptionKeyword);
+        externalProductUid = normalizeOptionalIdentifier(externalProductUid, "externalProductUid", 128);
+    }
+
+    public SmsNumberAcquisitionRequest(
+            String requestId, String orderNo, long productSkuId,
+            String externalProductCode, BigDecimal quotedCost, String currency,
+            String countryCode, String serviceCode, String operatorCode,
+            String idempotencyKey, Instant deadlineAt) {
+        this(requestId, orderNo, productSkuId, externalProductCode, quotedCost,
+                currency, countryCode, serviceCode, operatorCode, idempotencyKey,
+                deadlineAt, SmsProductMode.VERIFICATION_CODE, null, null);
+    }
+
+    public SmsNumberAcquisitionRequest(
+            String requestId, String orderNo, long productSkuId,
+            String externalProductCode, BigDecimal quotedCost, String currency,
+            String countryCode, String serviceCode, String operatorCode,
+            String idempotencyKey, Instant deadlineAt,
+            SmsProductMode productType, String receptionKeyword) {
+        this(requestId, orderNo, productSkuId, externalProductCode, quotedCost, currency,
+                countryCode, serviceCode, operatorCode, idempotencyKey, deadlineAt,
+                productType, receptionKeyword, null);
     }
 
     @Override
@@ -44,6 +71,26 @@ public record SmsNumberAcquisitionRequest(
                 + ", countryCode=" + countryCode
                 + ", serviceCode=" + serviceCode
                 + ", operatorCode=" + operatorCode
+                + ", productType=" + productType
+                + ", receptionKeyword=" + (receptionKeyword == null ? "null" : "***")
+                + ", externalProductUid=" + externalProductUid
                 + ", idempotencyKey=***, deadlineAt=" + deadlineAt + "]";
+    }
+
+    private static String normalizeKeyword(SmsProductMode type, String value) {
+        if (type == SmsProductMode.VERIFICATION_CODE) {
+            if (value != null && !value.isBlank()) {
+                throw new IllegalArgumentException("receptionKeyword is unsupported");
+            }
+            return null;
+        }
+        return SmsProviderContractRules.identifier(value, "receptionKeyword", 128);
+    }
+
+    private static String normalizeOptionalIdentifier(String value, String field, int maxLength) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return SmsProviderContractRules.identifier(value, field, maxLength);
     }
 }

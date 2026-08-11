@@ -38,6 +38,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -234,6 +235,38 @@ class OpenApiOrderQueryIntegrationTests {
         mockMvc.perform(request(ORDER_PATH + "SO-NOT-FOUND/messages", missingHeaders))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+    }
+
+    @Test
+    void expiredOrderAndMessagesAreHiddenWithoutCreatingAHistoryEvent() throws Exception {
+        Long owner = register("expired-query");
+        Credential credential = credential(owner, "expired-query");
+        Long skuId = insertCatalog("EXPIRED_QUERY_SKU", "1.0000");
+        String orderNo = insertOrder(owner, skuId, "EXPIRED_QUERY_ORDER", "COMPLETED");
+        jdbcTemplate.update(
+                "update sms_order set created_at = ?, message_received_at = ?, expires_at = ? "
+                        + "where order_no = ?",
+                LocalDateTime.now().minusMinutes(21),
+                LocalDateTime.now().minusMinutes(20),
+                LocalDateTime.now().plusHours(1),
+                orderNo);
+
+        SignedHeaders detailHeaders = sign(
+                credential, "GET", ORDER_PATH + orderNo, null);
+        mockMvc.perform(request(ORDER_PATH + orderNo, detailHeaders))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+
+        SignedHeaders messageHeaders = sign(
+                credential, "GET", ORDER_PATH + orderNo + "/messages", null);
+        mockMvc.perform(request(ORDER_PATH + orderNo + "/messages", messageHeaders))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "select count(*) from sms_order_status_log where order_no = ?",
+                Integer.class,
+                orderNo));
     }
 
     private Long register(String marker) {

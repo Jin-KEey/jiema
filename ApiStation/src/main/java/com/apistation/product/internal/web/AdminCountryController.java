@@ -1,6 +1,5 @@
 package com.apistation.product.internal.web;
 
-import com.apistation.auth.api.AuthErrorCode;
 import com.apistation.auth.api.AuthenticatedUser;
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.common.api.response.ApiResponse;
@@ -15,13 +14,13 @@ import com.apistation.product.internal.application.CountryQueryService;
 import com.apistation.product.internal.application.CreateCountryCommand;
 import com.apistation.product.internal.application.DeleteCountryCommand;
 import com.apistation.product.internal.application.UpdateCountryCommand;
+import com.apistation.product.internal.application.RestoreCountryCommand;
+import com.apistation.product.internal.application.PurgeCountryCommand;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -63,7 +62,7 @@ public class AdminCountryController {
             @AuthenticationPrincipal AuthenticatedUser operator,
             @Valid @RequestBody CountryCreateRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         CountryItem item = countryManagementService.create(new CreateCountryCommand(
                 request.countryCode(),
                 request.dialCode(),
@@ -72,9 +71,9 @@ public class AdminCountryController {
                 request.iconUrl(),
                 request.sortNo(),
                 request.status(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(item));
     }
 
@@ -96,13 +95,22 @@ public class AdminCountryController {
                 size)));
     }
 
+    @GetMapping("/recycle-bin")
+    public ApiResponse<CountryPage> recycleBin(
+            @RequestParam(required = false) @Size(max = 128) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(countryQueryService.searchDeleted(new CountryQuery(
+                keyword, null, page, size)));
+    }
+
     @PutMapping("/{countryId}")
     public ApiResponse<CountryItem> update(
             @AuthenticationPrincipal AuthenticatedUser operator,
             @PathVariable @Positive Long countryId,
             @Valid @RequestBody CountryUpdateRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         return ApiResponse.success(countryManagementService.update(new UpdateCountryCommand(
                 countryId,
                 request.countryCode(),
@@ -112,10 +120,10 @@ public class AdminCountryController {
                 request.iconUrl(),
                 request.sortNo(),
                 request.version(),
-                request.reason().strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId"))));
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
     }
 
     @PatchMapping("/{countryId}/status")
@@ -124,15 +132,15 @@ public class AdminCountryController {
             @PathVariable @Positive Long countryId,
             @Valid @RequestBody CountryStatusChangeRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         return ApiResponse.success(countryManagementService.changeStatus(new ChangeCountryStatusCommand(
                 countryId,
                 request.status(),
                 request.version(),
-                request.reason().strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId"))));
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
     }
 
     @DeleteMapping("/{countryId}")
@@ -140,24 +148,49 @@ public class AdminCountryController {
             @AuthenticationPrincipal AuthenticatedUser operator,
             @PathVariable @Positive Long countryId,
             @RequestParam @PositiveOrZero long version,
-            @RequestParam @NotBlank @Size(max = 255) String reason,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         countryManagementService.delete(new DeleteCountryCommand(
                 countryId,
                 version,
-                reason.strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                AdminProductRequestContext.AUTOMATIC_AUDIT_REASON,
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
         return ApiResponse.success(null);
     }
 
-    private static AuthenticatedUser requireOperator(AuthenticatedUser operator) {
-        if (operator == null) {
-            throw new BusinessException(AuthErrorCode.AUTHENTICATION_REQUIRED);
-        }
-        return operator;
+    @PostMapping("/{countryId}/restore")
+    public ApiResponse<CountryItem> restore(
+            @AuthenticationPrincipal AuthenticatedUser operator,
+            @PathVariable @Positive Long countryId,
+            @Valid @RequestBody EntityRestoreRequest request,
+            HttpServletRequest httpRequest) {
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
+        return ApiResponse.success(countryManagementService.restore(new RestoreCountryCommand(
+                countryId,
+                request.version(),
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
+    }
+
+    @DeleteMapping("/{countryId}/purge")
+    public ApiResponse<Void> purge(
+            @AuthenticationPrincipal AuthenticatedUser operator,
+            @PathVariable @Positive Long countryId,
+            @RequestParam @PositiveOrZero long version,
+            HttpServletRequest httpRequest) {
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
+        countryManagementService.purge(new PurgeCountryCommand(
+                countryId,
+                version,
+                AdminProductRequestContext.AUTOMATIC_AUDIT_REASON,
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
+        return ApiResponse.success(null);
     }
 
     private static CountryStatus parseStatus(String status) {

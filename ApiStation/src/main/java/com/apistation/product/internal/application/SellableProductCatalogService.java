@@ -128,7 +128,8 @@ public class SellableProductCatalogService
                 sku.salePrice(),
                 sku.currency(),
                 sku.validitySeconds(),
-                sku.dailyLimitPerUser());
+                sku.dailyLimitPerUser(),
+                sku.productType());
     }
 
     private static SellableProductView toView(ProductSku sku) {
@@ -142,7 +143,8 @@ public class SellableProductCatalogService
                 sku.salePrice(),
                 sku.currency(),
                 sku.validitySeconds(),
-                sku.dailyLimitPerUser());
+                sku.dailyLimitPerUser(),
+                sku.productType());
     }
 
     private static String normalizeRequired(String value, Pattern pattern) {

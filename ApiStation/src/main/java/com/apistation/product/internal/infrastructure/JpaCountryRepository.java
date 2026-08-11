@@ -14,5 +14,7 @@ interface JpaCountryRepository extends JpaRepository<Country, Long>, JpaSpecific
 
     Optional<Country> findByIdAndDeletedFalse(Long id);
 
+    Optional<Country> findByIdAndDeletedTrue(Long id);
+
     List<Country> findAllByStatusAndDeletedFalseOrderBySortNoAscIdAsc(CountryStatus status);
 }

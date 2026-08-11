@@ -8,6 +8,7 @@ import com.apistation.product.api.ProductErrorCode;
 import com.apistation.product.api.ServiceStatus;
 import com.apistation.product.api.SkuStatus;
 import com.apistation.product.internal.application.CreateSkuCommand;
+import com.apistation.product.internal.application.ProductOperationAudit;
 import com.apistation.product.internal.application.SkuManagementService;
 import com.apistation.product.internal.application.UpdateSkuCommand;
 import com.apistation.product.internal.domain.Country;
@@ -51,7 +52,10 @@ class SkuManagementServiceTests {
     @BeforeEach
     void setUp() {
         service = new SkuManagementService(
-                productSkuRepository, countryRepository, serviceProjectRepository, operationAuditWriter);
+                productSkuRepository,
+                countryRepository,
+                serviceProjectRepository,
+                new ProductOperationAudit(operationAuditWriter));
     }
 
     @Test

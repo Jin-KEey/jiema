@@ -2,8 +2,14 @@ package com.apistation.auth.internal.infrastructure;
 
 import com.apistation.auth.internal.domain.User;
 import com.apistation.auth.internal.domain.UserRepository;
+import com.apistation.auth.internal.domain.UserSearchCriteria;
+import com.apistation.auth.internal.domain.UserSearchResult;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -59,5 +65,40 @@ class UserRepositoryAdapter implements UserRepository {
     @Override
     public Set<String> findActiveRoleCodes(Long userId) {
         return Set.copyOf(jpaRoleRepository.findActiveRoleCodesByUserId(userId));
+    }
+
+    @Override
+    public UserSearchResult searchUsers(UserSearchCriteria criteria, int page, int size) {
+        Specification<User> specification = visibleUserSpecification();
+        if (criteria.keyword() != null) {
+            String keyword = "%" + criteria.keyword().toLowerCase(Locale.ROOT) + "%";
+            specification = specification.and((root, query, criteriaBuilder) -> criteriaBuilder.or(
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("username")), keyword),
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("nickname")), keyword)));
+        }
+        if (criteria.status() != null) {
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.equal(root.get("status"), criteria.status()));
+        }
+        if (criteria.createdFrom() != null) {
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.greaterThanOrEqualTo(root.get("createdAt"), criteria.createdFrom()));
+        }
+        if (criteria.createdTo() != null) {
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.lessThanOrEqualTo(root.get("createdAt"), criteria.createdTo()));
+        }
+        var result = jpaUserRepository.findAll(
+                specification,
+                PageRequest.of(page, size, Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("id"))));
+        return new UserSearchResult(result.getContent(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    private static Specification<User> visibleUserSpecification() {
+        return (root, query, criteriaBuilder) -> criteriaBuilder.and(
+                criteriaBuilder.isFalse(root.get("deleted")),
+                root.get("userType").in(User.UserType.NORMAL, User.UserType.ADMIN));
     }
 }

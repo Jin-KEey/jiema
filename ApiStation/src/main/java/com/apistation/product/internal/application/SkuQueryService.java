@@ -43,6 +43,25 @@ public class SkuQueryService {
     }
 
     @Transactional(readOnly = true)
+    public SkuPage searchDeleted(SkuQuery query) {
+        validateQuery(query.countryId(), query.serviceId(), query.page(), query.size());
+        ProductSkuSearchResult result = productSkuRepository.searchDeleted(
+                new ProductSkuSearchCriteria(
+                        normalizeOptional(query.keyword()),
+                        query.status(),
+                        query.countryId(),
+                        query.serviceId()),
+                query.page(),
+                query.size());
+        return new SkuPage(
+                result.items().stream().map(SkuItem::from).toList(),
+                query.page(),
+                query.size(),
+                result.totalElements(),
+                result.totalPages());
+    }
+
+    @Transactional(readOnly = true)
     public ProductPage searchSellable(Long countryId, Long serviceId, int page, int size) {
         validateQuery(countryId, serviceId, page, size);
         ProductSkuSearchResult result = productSkuRepository.searchSellable(

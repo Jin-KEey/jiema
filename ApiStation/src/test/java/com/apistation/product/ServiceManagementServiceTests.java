@@ -6,6 +6,7 @@ import com.apistation.common.api.error.BusinessException;
 import com.apistation.product.api.ProductErrorCode;
 import com.apistation.product.api.ServiceStatus;
 import com.apistation.product.internal.application.CreateServiceCommand;
+import com.apistation.product.internal.application.ProductOperationAudit;
 import com.apistation.product.internal.application.ServiceManagementService;
 import com.apistation.product.internal.application.UpdateServiceCommand;
 import com.apistation.product.internal.domain.ServiceProject;
@@ -44,7 +45,8 @@ class ServiceManagementServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new ServiceManagementService(serviceProjectRepository, operationAuditWriter);
+        service = new ServiceManagementService(
+                serviceProjectRepository, new ProductOperationAudit(operationAuditWriter));
     }
 
     @Test

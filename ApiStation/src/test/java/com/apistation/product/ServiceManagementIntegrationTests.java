@@ -231,10 +231,49 @@ class ServiceManagementIntegrationTests {
                 Boolean.class,
                 serviceId);
         assertTrue(Boolean.TRUE.equals(deleted));
+
+        mockMvc.perform(get("/admin-api/services/recycle-bin").session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].serviceCode").value("LINE"));
+        mockMvc.perform(post("/admin-api/services/{serviceId}/restore", serviceId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version": 1}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.data.version").value(2));
+        assertFalse(Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "select deleted from product_service where id = ?", Boolean.class, serviceId)));
     }
 
     @Test
-    void serviceReferencedBySkuCannotBeDeletedAndFailureIsAudited() throws Exception {
+    void recycleBinServiceCanBePermanentlyDeletedFromDatabase() throws Exception {
+        AdminSession admin = adminSession("service_purge_admin");
+        long serviceId = createdServiceId(admin, "TELEGRAM", "Telegram", "Telegram", "OTP", 0);
+        deleteService(admin, serviceId, 0, "移入回收站", "service-purge-soft")
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/admin-api/services/{serviceId}/purge", serviceId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .header("X-Request-Id", "service-purge-hard")
+                        .param("version", "1"))
+                .andExpect(status().isOk());
+
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "select count(*) from product_service where id = ?", Integer.class, serviceId));
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                select count(*) from sys_operation_log
+                where operation = 'SERVICE_PURGE' and result = 'SUCCESS' and trace_id = 'service-purge-hard'
+                """, Integer.class));
+    }
+
+    @Test
+    void serviceReferencedBySkuCanBeSoftDeletedButCannotBePurged() throws Exception {
         AdminSession admin = adminSession("service_in_use_admin");
         long serviceId = createdServiceId(admin, "DISCORD", "Discord", "Discord", "Discord OTP", 0);
         jdbcTemplate.update("""
@@ -250,20 +289,31 @@ class ServiceManagementIntegrationTests {
                 values ('CA_DISCORD_ANY_CNY', ?, ?, 2.5000, 'CNY', 1200)
                 """, countryId, serviceId);
 
-        deleteService(admin, serviceId, 0, "仍有商品引用", "service-delete-in-use")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PRODUCT_SERVICE_IN_USE"));
+        deleteService(admin, serviceId, 0, "", "service-delete-in-use")
+                .andExpect(status().isOk());
 
         Boolean deleted = jdbcTemplate.queryForObject(
                 "select deleted from product_service where id = ?",
                 Boolean.class,
                 serviceId);
-        assertFalse(Boolean.TRUE.equals(deleted));
+        assertTrue(Boolean.TRUE.equals(deleted));
         assertEquals(1, jdbcTemplate.queryForObject("""
                 select count(*) from sys_operation_log
-                where operation = 'SERVICE_DELETE' and result = 'FAILED'
+                where operation = 'SERVICE_DELETE' and result = 'SUCCESS'
                   and trace_id = 'service-delete-in-use'
                 """, Integer.class));
+
+        mockMvc.perform(delete("/admin-api/services/{serviceId}/purge", serviceId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .header("X-Request-Id", "service-purge-in-use")
+                        .param("version", "1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SERVICE_IN_USE"));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "select count(*) from product_service where id = ? and deleted = true",
+                Integer.class,
+                serviceId));
     }
 
     @Test

@@ -30,6 +30,7 @@ public class ProviderReleaseTransaction {
                    and order_id in (
                        select id from sms_order
                         where status in ('CANCELLED', 'EXPIRED', 'FAILED')
+                           or (status = 'COMPLETED' and product_type_snapshot = 'GENERAL_SMS')
                    )
                 """,
                 now(),

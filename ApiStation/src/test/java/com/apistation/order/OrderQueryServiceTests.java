@@ -17,13 +17,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,7 +43,9 @@ class OrderQueryServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new OrderQueryService(orderRepository);
+        service = new OrderQueryService(
+                orderRepository,
+                Clock.fixed(Instant.parse("2026-08-01T10:10:00Z"), ZoneOffset.UTC));
     }
 
     @Test
@@ -78,6 +85,28 @@ class OrderQueryServiceTests {
         assertEquals("Telegram", criteria.getValue().keyword());
         assertEquals(from, criteria.getValue().createdFrom());
         assertEquals(to, criteria.getValue().createdTo());
+        assertNull(criteria.getValue().visibleCreatedAfter());
+        assertNull(criteria.getValue().visibleExpiresAfter());
+    }
+
+    @Test
+    void waitingDetailUsesNaturalExpiryAndReceivedDetailUsesMessageWindow() {
+        LocalDateTime createdAt = LocalDateTime.of(2026, 8, 1, 9, 50);
+        SmsOrder expired = order("SO-OLD", 7L, 9L, "Telegram", createdAt, createdAt.plusHours(1));
+        when(orderRepository.findByOrderNoAndUserId("SO-OLD", 7L))
+                .thenReturn(Optional.of(expired));
+
+        assertEquals("SO-OLD", service.getMine(7L, "SO-OLD").orderNo());
+
+        ReflectionTestUtils.setField(expired, "messageReceivedAt", createdAt);
+
+        BusinessException hidden = assertThrows(
+                BusinessException.class,
+                () -> service.getMine(7L, "SO-OLD"));
+        assertEquals(OrderErrorCode.ORDER_NOT_FOUND, hidden.errorCode());
+
+        when(orderRepository.findByOrderNo("SO-OLD")).thenReturn(Optional.of(expired));
+        assertEquals("SO-OLD", service.get("SO-OLD").orderNo());
     }
 
     @Test
@@ -116,6 +145,16 @@ class OrderQueryServiceTests {
 
     private static SmsOrder order(String orderNo, Long userId, Long skuId, String skuName) {
         LocalDateTime now = LocalDateTime.of(2026, 8, 1, 10, 0);
+        return order(orderNo, userId, skuId, skuName, now, now.plusMinutes(20));
+    }
+
+    private static SmsOrder order(
+            String orderNo,
+            Long userId,
+            Long skuId,
+            String skuName,
+            LocalDateTime createdAt,
+            LocalDateTime expiresAt) {
         return SmsOrder.create(
                 orderNo,
                 userId,
@@ -127,7 +166,7 @@ class OrderQueryServiceTests {
                 "CNY",
                 "secret-idempotency-key",
                 "127.0.0.1",
-                now,
-                now.plusMinutes(20));
+                createdAt,
+                expiresAt);
     }
 }

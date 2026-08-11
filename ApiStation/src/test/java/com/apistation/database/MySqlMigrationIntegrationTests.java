@@ -44,8 +44,8 @@ class MySqlMigrationIntegrationTests {
                 Integer.class);
 
         assertTrue(version.startsWith("8.0."), () -> "Expected MySQL 8.0, but got " + version);
-        assertEquals(27, businessTableCount);
-        assertEquals(11, successfulMigrationCount);
+        assertEquals(30, businessTableCount);
+        assertEquals(18, successfulMigrationCount);
         assertEquals(2, roleCount);
         assertEquals(15, permissionCount);
         assertEquals(20, rolePermissionCount);

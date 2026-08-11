@@ -1,6 +1,5 @@
 package com.apistation.product.internal.web;
 
-import com.apistation.auth.api.AuthErrorCode;
 import com.apistation.auth.api.AuthenticatedUser;
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.common.api.response.ApiResponse;
@@ -15,13 +14,13 @@ import com.apistation.product.internal.application.SkuPage;
 import com.apistation.product.internal.application.SkuQuery;
 import com.apistation.product.internal.application.SkuQueryService;
 import com.apistation.product.internal.application.UpdateSkuCommand;
+import com.apistation.product.internal.application.RestoreSkuCommand;
+import com.apistation.product.internal.application.PurgeSkuCommand;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -63,7 +62,7 @@ public class AdminSkuController {
             @AuthenticationPrincipal AuthenticatedUser operator,
             @Valid @RequestBody SkuCreateRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         SkuItem item = skuManagementService.create(new CreateSkuCommand(
                 request.skuCode(),
                 request.countryId(),
@@ -75,9 +74,10 @@ public class AdminSkuController {
                 request.dailyLimitPerUser(),
                 request.sortNo(),
                 request.status(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                request.productType(),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(item));
     }
 
@@ -98,13 +98,24 @@ public class AdminSkuController {
                 keyword, parseStatus(status), countryId, serviceId, page, size)));
     }
 
+    @GetMapping("/recycle-bin")
+    public ApiResponse<SkuPage> recycleBin(
+            @RequestParam(required = false) @Size(max = 128) String keyword,
+            @RequestParam(required = false) @Positive Long countryId,
+            @RequestParam(required = false) @Positive Long serviceId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(skuQueryService.searchDeleted(new SkuQuery(
+                keyword, null, countryId, serviceId, page, size)));
+    }
+
     @PutMapping("/{skuId}")
     public ApiResponse<SkuItem> update(
             @AuthenticationPrincipal AuthenticatedUser operator,
             @PathVariable @Positive Long skuId,
             @Valid @RequestBody SkuUpdateRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         return ApiResponse.success(skuManagementService.update(new UpdateSkuCommand(
                 skuId,
                 request.skuCode(),
@@ -117,10 +128,11 @@ public class AdminSkuController {
                 request.dailyLimitPerUser(),
                 request.sortNo(),
                 request.version(),
-                request.reason().strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId"))));
+                AdminProductRequestContext.auditReason(request.reason()),
+                request.productType(),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
     }
 
     @PatchMapping("/{skuId}/status")
@@ -129,15 +141,15 @@ public class AdminSkuController {
             @PathVariable @Positive Long skuId,
             @Valid @RequestBody SkuStatusChangeRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         return ApiResponse.success(skuManagementService.changeStatus(new ChangeSkuStatusCommand(
                 skuId,
                 request.status(),
                 request.version(),
-                request.reason().strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId"))));
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
     }
 
     @DeleteMapping("/{skuId}")
@@ -145,24 +157,49 @@ public class AdminSkuController {
             @AuthenticationPrincipal AuthenticatedUser operator,
             @PathVariable @Positive Long skuId,
             @RequestParam @PositiveOrZero long version,
-            @RequestParam @NotBlank @Size(max = 255) String reason,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         skuManagementService.delete(new DeleteSkuCommand(
                 skuId,
                 version,
-                reason.strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                AdminProductRequestContext.AUTOMATIC_AUDIT_REASON,
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
         return ApiResponse.success(null);
     }
 
-    private static AuthenticatedUser requireOperator(AuthenticatedUser operator) {
-        if (operator == null) {
-            throw new BusinessException(AuthErrorCode.AUTHENTICATION_REQUIRED);
-        }
-        return operator;
+    @PostMapping("/{skuId}/restore")
+    public ApiResponse<SkuItem> restore(
+            @AuthenticationPrincipal AuthenticatedUser operator,
+            @PathVariable @Positive Long skuId,
+            @Valid @RequestBody EntityRestoreRequest request,
+            HttpServletRequest httpRequest) {
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
+        return ApiResponse.success(skuManagementService.restore(new RestoreSkuCommand(
+                skuId,
+                request.version(),
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
+    }
+
+    @DeleteMapping("/{skuId}/purge")
+    public ApiResponse<Void> purge(
+            @AuthenticationPrincipal AuthenticatedUser operator,
+            @PathVariable @Positive Long skuId,
+            @RequestParam @PositiveOrZero long version,
+            HttpServletRequest httpRequest) {
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
+        skuManagementService.purge(new PurgeSkuCommand(
+                skuId,
+                version,
+                AdminProductRequestContext.AUTOMATIC_AUDIT_REASON,
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
+        return ApiResponse.success(null);
     }
 
     private static SkuStatus parseStatus(String status) {

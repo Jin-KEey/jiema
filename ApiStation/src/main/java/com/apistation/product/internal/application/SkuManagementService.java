@@ -1,16 +1,16 @@
 package com.apistation.product.internal.application;
 
-import com.apistation.auth.api.OperationAuditCommand;
-import com.apistation.auth.api.OperationAuditWriter;
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.product.api.CountryStatus;
 import com.apistation.product.api.ProductErrorCode;
 import com.apistation.product.api.ServiceStatus;
 import com.apistation.product.api.SkuStatus;
+import com.apistation.product.api.ProductType;
 import com.apistation.product.internal.domain.Country;
 import com.apistation.product.internal.domain.CountryRepository;
 import com.apistation.product.internal.domain.ProductSku;
 import com.apistation.product.internal.domain.ProductSkuRepository;
+import com.apistation.product.internal.domain.SkuDependencyImpact;
 import com.apistation.product.internal.domain.ServiceProject;
 import com.apistation.product.internal.domain.ServiceProjectRepository;
 import org.slf4j.Logger;
@@ -36,10 +36,10 @@ public class SkuManagementService {
     public static final String SKU_UPDATE = "SKU_UPDATE";
     public static final String SKU_STATUS_CHANGE = "SKU_STATUS_CHANGE";
     public static final String SKU_DELETE = "SKU_DELETE";
+    public static final String SKU_RESTORE = "SKU_RESTORE";
+    public static final String SKU_PURGE = "SKU_PURGE";
 
     private static final Logger log = LoggerFactory.getLogger(SkuManagementService.class);
-    private static final String OPERATOR_TYPE = "ADMIN";
-    private static final String MODULE = "PRODUCT";
     private static final String TARGET_TYPE = "SKU";
     private static final String DEFAULT_OPERATOR_CODE = "ANY";
     private static final String DEFAULT_CURRENCY = "CNY";
@@ -48,17 +48,17 @@ public class SkuManagementService {
     private final ProductSkuRepository productSkuRepository;
     private final CountryRepository countryRepository;
     private final ServiceProjectRepository serviceProjectRepository;
-    private final OperationAuditWriter operationAuditWriter;
+    private final ProductOperationAudit operationAudit;
 
     public SkuManagementService(
             ProductSkuRepository productSkuRepository,
             CountryRepository countryRepository,
             ServiceProjectRepository serviceProjectRepository,
-            OperationAuditWriter operationAuditWriter) {
+            ProductOperationAudit operationAudit) {
         this.productSkuRepository = productSkuRepository;
         this.countryRepository = countryRepository;
         this.serviceProjectRepository = serviceProjectRepository;
-        this.operationAuditWriter = operationAuditWriter;
+        this.operationAudit = operationAudit;
     }
 
     @Transactional
@@ -68,6 +68,8 @@ public class SkuManagementService {
         String currency = normalizeOrDefault(command.currency(), DEFAULT_CURRENCY);
         int validitySeconds = Objects.requireNonNullElse(command.validitySeconds(), DEFAULT_VALIDITY_SECONDS);
         SkuStatus status = Objects.requireNonNullElse(command.status(), SkuStatus.DRAFT);
+        ProductType productType = Objects.requireNonNullElse(
+                command.productType(), ProductType.VERIFICATION_CODE);
         String targetId = skuCode;
 
         verifySkuCodeAvailable(
@@ -85,6 +87,7 @@ public class SkuManagementService {
                 skuCode,
                 associations.country(),
                 associations.serviceProject(),
+                productType,
                 operatorCode,
                 command.salePrice(),
                 currency,
@@ -145,6 +148,7 @@ public class SkuManagementService {
                 skuCode,
                 associations.country(),
                 associations.serviceProject(),
+                Objects.requireNonNullElse(command.productType(), sku.productType()),
                 operatorCode,
                 command.salePrice(),
                 currency,
@@ -239,22 +243,9 @@ public class SkuManagementService {
         verifyVersion(
                 sku, command.version(), SKU_DELETE,
                 command.operatorId(), command.clientIp(), command.traceId());
-        if (productSkuRepository.hasOrderReferences(sku.id())) {
-            auditFailure(
-                    SKU_DELETE,
-                    sku.id().toString(),
-                    command.operatorId(),
-                    command.clientIp(),
-                    command.traceId(),
-                    Map.of(
-                            "skuCode", sku.skuCode(),
-                            "previousStatus", sku.status().name(),
-                            "reason", command.reason()),
-                    ProductErrorCode.SKU_IN_USE);
-            throw new BusinessException(ProductErrorCode.SKU_IN_USE);
-        }
         SkuStatus previousStatus = sku.status();
         sku.softDelete();
+        SkuDependencyImpact dependencyImpact = productSkuRepository.deactivateDependencies(sku.id());
         try {
             productSkuRepository.save(sku);
         } catch (ObjectOptimisticLockingFailureException exception) {
@@ -271,8 +262,65 @@ public class SkuManagementService {
                 Map.of(
                         "skuCode", sku.skuCode(),
                         "previousStatus", previousStatus.name(),
-                        "reason", command.reason()));
+                        "reason", command.reason(),
+                        "deactivatedProviderMappings", String.valueOf(dependencyImpact.providerMappings()),
+                        "deactivatedRouteRules", String.valueOf(dependencyImpact.routeRules())));
         log.info("sku_deleted operator_id={} sku_id={} sku_code={}",
+                command.operatorId(), sku.id(), sku.skuCode());
+    }
+
+    @Transactional
+    public SkuItem restore(RestoreSkuCommand command) {
+        ProductSku sku = productSkuRepository.findByIdIncludingDeleted(command.skuId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.SKU_NOT_FOUND));
+        verifyVersion(sku, command.version(), SKU_RESTORE,
+                command.operatorId(), command.clientIp(), command.traceId());
+        sku.restore();
+        try {
+            productSkuRepository.save(sku);
+        } catch (ObjectOptimisticLockingFailureException exception) {
+            throw optimisticConflict(sku, SKU_RESTORE,
+                    command.operatorId(), command.clientIp(), command.traceId());
+        }
+        recordSuccess(SKU_RESTORE, sku.id().toString(), command.operatorId(),
+                command.clientIp(), command.traceId(), Map.of(
+                        "skuCode", sku.skuCode(),
+                        "currentStatus", sku.status().name(),
+                        "reason", command.reason()));
+        log.info("sku_restored operator_id={} sku_id={} sku_code={}",
+                command.operatorId(), sku.id(), sku.skuCode());
+        return SkuItem.from(sku);
+    }
+
+    @Transactional
+    public void purge(PurgeSkuCommand command) {
+        ProductSku sku = productSkuRepository.findByIdIncludingDeleted(command.skuId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.SKU_NOT_FOUND));
+        verifyVersion(sku, command.version(), SKU_PURGE,
+                command.operatorId(), command.clientIp(), command.traceId());
+        if (productSkuRepository.hasOrderReferences(sku.id())) {
+            auditFailure(SKU_PURGE, sku.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "skuCode", sku.skuCode(),
+                            "reason", command.reason()), ProductErrorCode.SKU_IN_USE);
+            throw new BusinessException(ProductErrorCode.SKU_IN_USE);
+        }
+        try {
+            SkuDependencyImpact dependencyImpact = productSkuRepository.deletePermanently(sku);
+            recordSuccess(SKU_PURGE, sku.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "skuCode", sku.skuCode(),
+                            "reason", command.reason(),
+                            "deletedProviderMappings", String.valueOf(dependencyImpact.providerMappings()),
+                            "deletedRouteRules", String.valueOf(dependencyImpact.routeRules())));
+        } catch (DataIntegrityViolationException exception) {
+            auditFailure(SKU_PURGE, sku.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "skuCode", sku.skuCode(),
+                            "reason", command.reason()), ProductErrorCode.SKU_IN_USE);
+            throw new BusinessException(ProductErrorCode.SKU_IN_USE);
+        }
+        log.info("sku_purged operator_id={} sku_id={} sku_code={}",
                 command.operatorId(), sku.id(), sku.skuCode());
     }
 
@@ -394,8 +442,8 @@ public class SkuManagementService {
             String clientIp,
             String traceId,
             Map<String, String> details) {
-        operationAuditWriter.recordSuccess(auditCommand(
-                operation, targetId, operatorId, clientIp, traceId, details));
+        operationAudit.recordSuccess(
+                TARGET_TYPE, operation, targetId, operatorId, clientIp, traceId, details);
     }
 
     private void auditFailure(
@@ -406,22 +454,8 @@ public class SkuManagementService {
             String traceId,
             Map<String, String> details,
             ProductErrorCode errorCode) {
-        Map<String, String> controlled = new LinkedHashMap<>(details);
-        controlled.put("errorCode", errorCode.code());
-        operationAuditWriter.recordFailureSafely(auditCommand(
-                operation, targetId, operatorId, clientIp, traceId, controlled));
-    }
-
-    private OperationAuditCommand auditCommand(
-            String operation,
-            String targetId,
-            Long operatorId,
-            String clientIp,
-            String traceId,
-            Map<String, String> details) {
-        return new OperationAuditCommand(
-                operatorId, OPERATOR_TYPE, MODULE, operation, TARGET_TYPE, targetId,
-                details, clientIp, traceId);
+        operationAudit.recordFailure(
+                TARGET_TYPE, operation, targetId, operatorId, clientIp, traceId, details, errorCode);
     }
 
     private static Map<String, String> skuDetails(
@@ -469,6 +503,8 @@ public class SkuManagementService {
         addChanged(fields, "skuCode", sku.skuCode(), skuCode);
         addChanged(fields, "countryId", sku.country().id(), command.countryId());
         addChanged(fields, "serviceId", sku.serviceProject().id(), command.serviceId());
+        addChanged(fields, "productType", sku.productType(),
+                Objects.requireNonNullElse(command.productType(), sku.productType()));
         addChanged(fields, "operatorCode", sku.operatorCode(), operatorCode);
         if (sku.salePrice().compareTo(normalizePrice(command.salePrice())) != 0) {
             fields.add("salePrice");

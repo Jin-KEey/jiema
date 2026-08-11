@@ -93,4 +93,32 @@ public class LoginAudit {
     void onCreate() {
         createdAt = LocalDateTime.now();
     }
+
+    public Long id() {
+        return id;
+    }
+
+    public String result() {
+        return result;
+    }
+
+    public String failureReason() {
+        return failureReason;
+    }
+
+    public String clientIp() {
+        return clientIp;
+    }
+
+    public String userAgent() {
+        return userAgent;
+    }
+
+    public String traceId() {
+        return traceId;
+    }
+
+    public LocalDateTime createdAt() {
+        return createdAt;
+    }
 }

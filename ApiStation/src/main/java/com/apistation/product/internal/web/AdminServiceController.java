@@ -1,6 +1,5 @@
 package com.apistation.product.internal.web;
 
-import com.apistation.auth.api.AuthErrorCode;
 import com.apistation.auth.api.AuthenticatedUser;
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.common.api.response.ApiResponse;
@@ -15,13 +14,13 @@ import com.apistation.product.internal.application.ServicePage;
 import com.apistation.product.internal.application.ServiceQuery;
 import com.apistation.product.internal.application.ServiceQueryService;
 import com.apistation.product.internal.application.UpdateServiceCommand;
+import com.apistation.product.internal.application.RestoreServiceCommand;
+import com.apistation.product.internal.application.PurgeServiceCommand;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -63,7 +62,7 @@ public class AdminServiceController {
             @AuthenticationPrincipal AuthenticatedUser operator,
             @Valid @RequestBody ServiceCreateRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         ServiceItem item = serviceManagementService.create(new CreateServiceCommand(
                 request.serviceCode(),
                 request.serviceName(),
@@ -72,9 +71,9 @@ public class AdminServiceController {
                 request.iconUrl(),
                 request.sortNo(),
                 request.status(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(item));
     }
 
@@ -96,13 +95,22 @@ public class AdminServiceController {
                 size)));
     }
 
+    @GetMapping("/recycle-bin")
+    public ApiResponse<ServicePage> recycleBin(
+            @RequestParam(required = false) @Size(max = 128) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(serviceQueryService.searchDeleted(new ServiceQuery(
+                keyword, null, page, size)));
+    }
+
     @PutMapping("/{serviceId}")
     public ApiResponse<ServiceItem> update(
             @AuthenticationPrincipal AuthenticatedUser operator,
             @PathVariable @Positive Long serviceId,
             @Valid @RequestBody ServiceUpdateRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         return ApiResponse.success(serviceManagementService.update(new UpdateServiceCommand(
                 serviceId,
                 request.serviceCode(),
@@ -112,10 +120,10 @@ public class AdminServiceController {
                 request.iconUrl(),
                 request.sortNo(),
                 request.version(),
-                request.reason().strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId"))));
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
     }
 
     @PatchMapping("/{serviceId}/status")
@@ -124,15 +132,15 @@ public class AdminServiceController {
             @PathVariable @Positive Long serviceId,
             @Valid @RequestBody ServiceStatusChangeRequest request,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         return ApiResponse.success(serviceManagementService.changeStatus(new ChangeServiceStatusCommand(
                 serviceId,
                 request.status(),
                 request.version(),
-                request.reason().strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId"))));
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
     }
 
     @DeleteMapping("/{serviceId}")
@@ -140,24 +148,49 @@ public class AdminServiceController {
             @AuthenticationPrincipal AuthenticatedUser operator,
             @PathVariable @Positive Long serviceId,
             @RequestParam @PositiveOrZero long version,
-            @RequestParam @NotBlank @Size(max = 255) String reason,
             HttpServletRequest httpRequest) {
-        AuthenticatedUser requiredOperator = requireOperator(operator);
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
         serviceManagementService.delete(new DeleteServiceCommand(
                 serviceId,
                 version,
-                reason.strip(),
-                requiredOperator.id(),
-                httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                AdminProductRequestContext.AUTOMATIC_AUDIT_REASON,
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
         return ApiResponse.success(null);
     }
 
-    private static AuthenticatedUser requireOperator(AuthenticatedUser operator) {
-        if (operator == null) {
-            throw new BusinessException(AuthErrorCode.AUTHENTICATION_REQUIRED);
-        }
-        return operator;
+    @PostMapping("/{serviceId}/restore")
+    public ApiResponse<ServiceItem> restore(
+            @AuthenticationPrincipal AuthenticatedUser operator,
+            @PathVariable @Positive Long serviceId,
+            @Valid @RequestBody EntityRestoreRequest request,
+            HttpServletRequest httpRequest) {
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
+        return ApiResponse.success(serviceManagementService.restore(new RestoreServiceCommand(
+                serviceId,
+                request.version(),
+                AdminProductRequestContext.auditReason(request.reason()),
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId())));
+    }
+
+    @DeleteMapping("/{serviceId}/purge")
+    public ApiResponse<Void> purge(
+            @AuthenticationPrincipal AuthenticatedUser operator,
+            @PathVariable @Positive Long serviceId,
+            @RequestParam @PositiveOrZero long version,
+            HttpServletRequest httpRequest) {
+        AdminProductRequestContext context = AdminProductRequestContext.from(operator, httpRequest);
+        serviceManagementService.purge(new PurgeServiceCommand(
+                serviceId,
+                version,
+                AdminProductRequestContext.AUTOMATIC_AUDIT_REASON,
+                context.operatorId(),
+                context.clientIp(),
+                context.traceId()));
+        return ApiResponse.success(null);
     }
 
     private static ServiceStatus parseStatus(String status) {

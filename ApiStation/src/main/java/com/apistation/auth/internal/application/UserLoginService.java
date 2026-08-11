@@ -77,7 +77,8 @@ public class UserLoginService {
                 user.id(),
                 user.username(),
                 user.nickname(),
-                userRepository.findActiveRoleCodes(user.id()));
+                userRepository.findActiveRoleCodes(user.id()),
+                user.authVersion());
     }
 
     private void recordBadCredentials(

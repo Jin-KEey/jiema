@@ -13,5 +13,6 @@ public record SellableProductView(
         BigDecimal salePrice,
         String currency,
         int validitySeconds,
-        Integer dailyLimitPerUser) {
+        Integer dailyLimitPerUser,
+        ProductType productType) {
 }

@@ -1,6 +1,7 @@
 package com.apistation.product.internal.web;
 
 import com.apistation.product.api.SkuStatus;
+import com.apistation.product.api.ProductType;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -41,5 +42,7 @@ record SkuCreateRequest(
 
         @PositiveOrZero int sortNo,
 
-        SkuStatus status) {
+        SkuStatus status,
+
+        ProductType productType) {
 }

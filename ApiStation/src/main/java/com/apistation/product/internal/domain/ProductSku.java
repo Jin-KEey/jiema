@@ -1,6 +1,7 @@
 package com.apistation.product.internal.domain;
 
 import com.apistation.product.api.SkuStatus;
+import com.apistation.product.api.ProductType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -39,6 +40,10 @@ public class ProductSku {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "service_id", nullable = false)
     private ServiceProject serviceProject;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "product_type", nullable = false, length = 32)
+    private ProductType productType;
 
     @Column(name = "operator_code", nullable = false, length = 64)
     private String operatorCode;
@@ -82,6 +87,7 @@ public class ProductSku {
             String skuCode,
             Country country,
             ServiceProject serviceProject,
+            ProductType productType,
             String operatorCode,
             BigDecimal salePrice,
             String currency,
@@ -90,9 +96,26 @@ public class ProductSku {
             int sortNo,
             SkuStatus status) {
         assign(
-                skuCode, country, serviceProject, operatorCode, salePrice, currency,
+                skuCode, country, serviceProject, productType, operatorCode, salePrice, currency,
                 validitySeconds, dailyLimitPerUser, sortNo);
         this.status = Objects.requireNonNull(status, "status must not be null");
+    }
+
+    public static ProductSku create(
+            String skuCode,
+            Country country,
+            ServiceProject serviceProject,
+            ProductType productType,
+            String operatorCode,
+            BigDecimal salePrice,
+            String currency,
+            int validitySeconds,
+            Integer dailyLimitPerUser,
+            int sortNo,
+            SkuStatus status) {
+        return new ProductSku(
+                skuCode, country, serviceProject, productType, operatorCode, salePrice, currency,
+                validitySeconds, dailyLimitPerUser, sortNo, status);
     }
 
     public static ProductSku create(
@@ -106,9 +129,24 @@ public class ProductSku {
             Integer dailyLimitPerUser,
             int sortNo,
             SkuStatus status) {
-        return new ProductSku(
-                skuCode, country, serviceProject, operatorCode, salePrice, currency,
-                validitySeconds, dailyLimitPerUser, sortNo, status);
+        return create(skuCode, country, serviceProject, ProductType.VERIFICATION_CODE,
+                operatorCode, salePrice, currency, validitySeconds, dailyLimitPerUser, sortNo, status);
+    }
+
+    public void update(
+            String skuCode,
+            Country country,
+            ServiceProject serviceProject,
+            ProductType productType,
+            String operatorCode,
+            BigDecimal salePrice,
+            String currency,
+            int validitySeconds,
+            Integer dailyLimitPerUser,
+            int sortNo) {
+        assign(
+                skuCode, country, serviceProject, productType, operatorCode, salePrice, currency,
+                validitySeconds, dailyLimitPerUser, sortNo);
     }
 
     public void update(
@@ -121,8 +159,7 @@ public class ProductSku {
             int validitySeconds,
             Integer dailyLimitPerUser,
             int sortNo) {
-        assign(
-                skuCode, country, serviceProject, operatorCode, salePrice, currency,
+        update(skuCode, country, serviceProject, productType, operatorCode, salePrice, currency,
                 validitySeconds, dailyLimitPerUser, sortNo);
     }
 
@@ -135,10 +172,20 @@ public class ProductSku {
         status = SkuStatus.INACTIVE;
     }
 
+    /**
+     * Restores this record from the recycle bin. Restored SKUs remain
+     * inactive until an administrator explicitly enables them again.
+     */
+    public void restore() {
+        deleted = false;
+        status = SkuStatus.INACTIVE;
+    }
+
     private void assign(
             String skuCode,
             Country country,
             ServiceProject serviceProject,
+            ProductType productType,
             String operatorCode,
             BigDecimal salePrice,
             String currency,
@@ -148,6 +195,7 @@ public class ProductSku {
         this.skuCode = requireText(skuCode, "skuCode");
         this.country = Objects.requireNonNull(country, "country must not be null");
         this.serviceProject = Objects.requireNonNull(serviceProject, "serviceProject must not be null");
+        this.productType = Objects.requireNonNull(productType, "productType must not be null");
         this.operatorCode = requireText(operatorCode, "operatorCode");
         this.salePrice = normalizePrice(salePrice);
         this.currency = requireText(currency, "currency");
@@ -181,6 +229,7 @@ public class ProductSku {
     public String skuCode() { return skuCode; }
     public Country country() { return country; }
     public ServiceProject serviceProject() { return serviceProject; }
+    public ProductType productType() { return productType; }
     public String operatorCode() { return operatorCode; }
     public BigDecimal salePrice() { return salePrice; }
     public String currency() { return currency; }

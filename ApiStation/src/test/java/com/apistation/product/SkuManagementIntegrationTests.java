@@ -271,25 +271,101 @@ class SkuManagementIntegrationTests {
 
         assertTrue(Boolean.TRUE.equals(jdbcTemplate.queryForObject(
                 "select deleted from product_sku where id = ?", Boolean.class, skuId)));
+
+        mockMvc.perform(get("/admin-api/skus/recycle-bin").session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].skuCode").value("TELEGRAM_CN"));
+        mockMvc.perform(post("/admin-api/skus/{skuId}/restore", skuId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version": 1}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.data.version").value(2));
+        assertFalse(Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "select deleted from product_sku where id = ?", Boolean.class, skuId)));
     }
 
     @Test
-    void skuReferencedByOrderCannotBeDeletedAndFailureIsAudited() throws Exception {
+    void recycleBinSkuPurgeRemovesProviderMappingsAndDatabaseRow() throws Exception {
+        AdminSession admin = adminSession("sku_purge_admin");
+        MasterData master = insertMasterData("ACTIVE", "ACTIVE");
+        long skuId = createdSkuId(admin, master, "TELEGRAM_CN", "ANY", "1.2500", "DRAFT", 0);
+        jdbcTemplate.update(
+                "insert into provider_product_mapping (product_sku_id) values (?)", skuId);
+        jdbcTemplate.update("""
+                insert into provider_route_rule (rule_code, rule_name, product_sku_id)
+                values ('SKU_PURGE_RULE', 'SKU purge rule', ?)
+                """, skuId);
+        deleteSku(admin, skuId, 0, "移入回收站", "sku-purge-soft")
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/admin-api/skus/{skuId}/purge", skuId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .header("X-Request-Id", "sku-purge-hard")
+                        .param("version", "1"))
+                .andExpect(status().isOk());
+
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "select count(*) from provider_product_mapping where product_sku_id = ?",
+                Integer.class, skuId));
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "select count(*) from provider_route_rule where product_sku_id = ?",
+                Integer.class, skuId));
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "select count(*) from product_sku where id = ?", Integer.class, skuId));
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                select count(*) from sys_operation_log
+                where operation = 'SKU_PURGE' and result = 'SUCCESS' and trace_id = 'sku-purge-hard'
+                """, Integer.class));
+    }
+
+    @Test
+    void skuReferencedByOrderCanBeSoftDeletedAndDependenciesAreDisabled() throws Exception {
         AdminSession admin = adminSession("sku_in_use_admin");
         MasterData master = insertMasterData("ACTIVE", "ACTIVE");
         long skuId = createdSkuId(admin, master, "TELEGRAM_CN", "ANY", "1.2500", "ACTIVE", 0);
         jdbcTemplate.update("insert into sms_order (product_sku_id) values (?)", skuId);
+        jdbcTemplate.update(
+                "insert into provider_product_mapping (product_sku_id) values (?)", skuId);
+        jdbcTemplate.update("""
+                insert into provider_route_rule (rule_code, rule_name, product_sku_id)
+                values ('SKU_DELETE_RULE', 'SKU delete rule', ?)
+                """, skuId);
 
-        deleteSku(admin, skuId, 0, "仍有订单引用", "sku-delete-in-use")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PRODUCT_SKU_IN_USE"));
+        deleteSku(admin, skuId, 0, "", "sku-delete-in-use")
+                .andExpect(status().isOk());
 
-        assertFalse(Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+        assertTrue(Boolean.TRUE.equals(jdbcTemplate.queryForObject(
                 "select deleted from product_sku where id = ?", Boolean.class, skuId)));
         assertEquals(1, jdbcTemplate.queryForObject("""
                 select count(*) from sys_operation_log
-                where operation = 'SKU_DELETE' and result = 'FAILED' and trace_id = 'sku-delete-in-use'
+                where operation = 'SKU_DELETE' and result = 'SUCCESS' and trace_id = 'sku-delete-in-use'
                 """, Integer.class));
+        assertEquals("INACTIVE", jdbcTemplate.queryForObject(
+                "select status from provider_product_mapping where product_sku_id = ?",
+                String.class,
+                skuId));
+        assertEquals("INACTIVE", jdbcTemplate.queryForObject(
+                "select status from provider_route_rule where product_sku_id = ?",
+                String.class,
+                skuId));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "select count(*) from sms_order where product_sku_id = ?",
+                Integer.class,
+                skuId));
+
+        mockMvc.perform(delete("/admin-api/skus/{skuId}/purge", skuId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .param("version", "1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SKU_IN_USE"));
     }
 
     @Test

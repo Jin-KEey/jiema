@@ -116,7 +116,7 @@ class OpenApiOrderCreationMySqlIntegrationTests {
             insertCatalog(countryCode, serviceCode, firstSkuCode, secondSkuCode);
             accountId = insertWallet(userId);
 
-            assertEquals(10, jdbcTemplate.queryForObject(
+            assertEquals(18, jdbcTemplate.queryForObject(
                     "select count(*) from flyway_schema_history where success = 1",
                     Integer.class));
 

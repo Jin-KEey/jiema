@@ -1,6 +1,7 @@
 package com.apistation.order.internal.domain;
 
 import com.apistation.order.api.OrderStatus;
+import com.apistation.product.api.ProductType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -43,6 +44,13 @@ public class SmsOrder {
 
     @Column(name = "sku_name_snapshot", nullable = false, length = 255, updatable = false)
     private String skuNameSnapshot;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "product_type_snapshot", nullable = false, length = 32, updatable = false)
+    private ProductType productTypeSnapshot;
+
+    @Column(name = "reception_keyword", length = 128, updatable = false)
+    private String receptionKeyword;
 
     @Column(name = "sale_price", nullable = false, precision = 19, scale = 4, updatable = false)
     private BigDecimal salePrice;
@@ -107,6 +115,8 @@ public class SmsOrder {
             String countryCodeSnapshot,
             String serviceCodeSnapshot,
             String skuNameSnapshot,
+            ProductType productTypeSnapshot,
+            String receptionKeyword,
             BigDecimal salePrice,
             String currency,
             String idempotencyKey,
@@ -119,6 +129,9 @@ public class SmsOrder {
         this.countryCodeSnapshot = requireText(countryCodeSnapshot, 8, "countryCodeSnapshot");
         this.serviceCodeSnapshot = requireText(serviceCodeSnapshot, 64, "serviceCodeSnapshot");
         this.skuNameSnapshot = requireText(skuNameSnapshot, 255, "skuNameSnapshot");
+        this.productTypeSnapshot = Objects.requireNonNull(
+                productTypeSnapshot, "productTypeSnapshot must not be null");
+        this.receptionKeyword = normalizeReceptionKeyword(productTypeSnapshot, receptionKeyword);
         this.salePrice = normalizeMoney(salePrice, "salePrice");
         this.currency = requireCurrency(currency);
         this.status = OrderStatus.CREATED;
@@ -139,6 +152,8 @@ public class SmsOrder {
             String countryCodeSnapshot,
             String serviceCodeSnapshot,
             String skuNameSnapshot,
+            ProductType productTypeSnapshot,
+            String receptionKeyword,
             BigDecimal salePrice,
             String currency,
             String idempotencyKey,
@@ -147,11 +162,27 @@ public class SmsOrder {
             LocalDateTime expiresAt) {
         return new SmsOrder(
                 orderNo, userId, productSkuId, countryCodeSnapshot, serviceCodeSnapshot,
-                skuNameSnapshot, salePrice, currency, idempotencyKey, clientIp, createdAt, expiresAt);
+                skuNameSnapshot, productTypeSnapshot, receptionKeyword, salePrice, currency,
+                idempotencyKey, clientIp, createdAt, expiresAt);
+    }
+
+    public static SmsOrder create(
+            String orderNo, Long userId, Long productSkuId, String countryCodeSnapshot,
+            String serviceCodeSnapshot, String skuNameSnapshot, BigDecimal salePrice,
+            String currency, String idempotencyKey, String clientIp,
+            LocalDateTime createdAt, LocalDateTime expiresAt) {
+        return create(orderNo, userId, productSkuId, countryCodeSnapshot,
+                serviceCodeSnapshot, skuNameSnapshot, ProductType.VERIFICATION_CODE, null,
+                salePrice, currency, idempotencyKey, clientIp, createdAt, expiresAt);
     }
 
     public boolean matchesCreateRequest(Long requestedSkuId) {
         return Objects.equals(productSkuId, requestedSkuId);
+    }
+
+    public boolean matchesCreateRequest(Long requestedSkuId, String requestedReceptionKeyword) {
+        return Objects.equals(productSkuId, requestedSkuId)
+                && Objects.equals(receptionKeyword, normalizeOptionalKeyword(requestedReceptionKeyword));
     }
 
     public OrderCancellationOutcome cancel(long expectedVersion, LocalDateTime cancelledAt) {
@@ -296,6 +327,8 @@ public class SmsOrder {
     public String countryCodeSnapshot() { return countryCodeSnapshot; }
     public String serviceCodeSnapshot() { return serviceCodeSnapshot; }
     public String skuNameSnapshot() { return skuNameSnapshot; }
+    public ProductType productTypeSnapshot() { return productTypeSnapshot; }
+    public String receptionKeyword() { return receptionKeyword; }
     public BigDecimal salePrice() { return salePrice; }
     public BigDecimal providerCost() { return providerCost; }
     public String currency() { return currency; }
@@ -374,6 +407,29 @@ public class SmsOrder {
         String normalized = value.strip();
         if (normalized.length() > maxLength) {
             throw new IllegalArgumentException(field + " has invalid length");
+        }
+        return normalized;
+    }
+
+    private static String normalizeReceptionKeyword(ProductType productType, String value) {
+        String normalized = normalizeOptionalKeyword(value);
+        if (productType == ProductType.GENERAL_SMS && normalized == null) {
+            throw new IllegalArgumentException("receptionKeyword is required for general SMS");
+        }
+        if (productType == ProductType.VERIFICATION_CODE && normalized != null) {
+            throw new IllegalArgumentException("receptionKeyword is not supported for verification products");
+        }
+        return normalized;
+    }
+
+    private static String normalizeOptionalKeyword(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.strip();
+        if (normalized.length() > 128 || normalized.codePoints().anyMatch(codePoint ->
+                Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT)) {
+            throw new IllegalArgumentException("receptionKeyword is invalid");
         }
         return normalized;
     }

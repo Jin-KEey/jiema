@@ -54,7 +54,7 @@ public class ProviderFlowTransaction {
         ProviderOrderContext order = orderWorkflow.prepare(
                 new PrepareProviderOrderCommand(orderNo, providerId, now));
         if (isTerminal(order.status())) {
-            return new ProviderFlowWorkItem(order, null, null, null, null, null, null, null);
+            return new ProviderFlowWorkItem(order, null, null, null, null, null, null, null, null);
         }
 
         ProviderOrderAttempt attempt = attemptRepository
@@ -196,6 +196,7 @@ public class ProviderFlowTransaction {
                 attempt.attemptNo(),
                 attempt.requestId(),
                 attempt.externalProductCodeSnapshot(),
+                attempt.externalProductUidSnapshot(),
                 attempt.providerCostSnapshot(),
                 attempt.currencySnapshot(),
                 number == null ? null : number.externalNumberId(),

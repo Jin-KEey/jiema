@@ -15,6 +15,9 @@ public enum AuthErrorCode implements ErrorCode {
     INVALID_STATUS_TRANSITION("AUTH_INVALID_STATUS_TRANSITION", "不允许进行该用户状态变更", 409),
     CANNOT_CHANGE_OWN_STATUS("AUTH_CANNOT_CHANGE_OWN_STATUS", "管理员不能修改自己的账号状态", 409),
     USER_STATE_CONFLICT("AUTH_USER_STATE_CONFLICT", "用户状态已发生变化，请刷新后重试", 409),
+    USER_PROFILE_UNCHANGED("AUTH_USER_PROFILE_UNCHANGED", "用户资料没有发生变化", 409),
+    INVALID_USER_QUERY("AUTH_INVALID_USER_QUERY", "用户查询参数不合法", 400),
+    USER_NOT_MANAGEABLE("AUTH_USER_NOT_MANAGEABLE", "该账号不属于普通用户管理范围", 409),
     INVALID_AUDIT_QUERY("AUTH_INVALID_AUDIT_QUERY", "审计查询参数不合法", 400);
 
     private final String code;

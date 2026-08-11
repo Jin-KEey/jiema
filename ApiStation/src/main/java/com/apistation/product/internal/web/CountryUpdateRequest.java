@@ -34,7 +34,6 @@ record CountryUpdateRequest(
         @PositiveOrZero
         Long version,
 
-        @NotBlank
         @Size(max = 255)
         String reason) {
 }

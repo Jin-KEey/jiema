@@ -175,7 +175,9 @@ public class OrderProviderWorkflowService implements OrderProviderWorkflow {
                 order.status(),
                 order.currentProviderId(),
                 order.expiresAt(),
-                stateChanged);
+                stateChanged,
+                order.productTypeSnapshot(),
+                order.receptionKeyword());
     }
 
     private static void requireCurrentProvider(SmsOrder order, Long providerId) {

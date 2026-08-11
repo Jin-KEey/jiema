@@ -2,6 +2,9 @@ package com.apistation.provider.internal.infrastructure;
 
 import com.apistation.provider.api.SmsProviderException;
 import com.apistation.provider.api.SmsProviderFailureType;
+import com.apistation.provider.api.ProviderCatalogCountry;
+import com.apistation.provider.api.ProviderCatalogReader;
+import com.apistation.provider.api.ProviderCatalogServiceItem;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
@@ -11,7 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-final class LubanCatalogService {
+final class LubanCatalogService implements ProviderCatalogReader {
 
     private final LubanApiClient client;
     private final int maxPages;
@@ -21,22 +24,34 @@ final class LubanCatalogService {
         this.maxPages = properties.catalogMaxPages();
     }
 
+    @Override
+    public String providerCode() {
+        return LubanApiClient.PROVIDER_CODE;
+    }
+
     List<LubanCountryCatalogEntry> countries() throws SmsProviderException {
         JsonNode items = successItems(client.countries());
         List<LubanCountryCatalogEntry> countries = new ArrayList<>();
         Set<Long> ids = new HashSet<>();
-        Set<String> callingCodes = new HashSet<>();
+        Set<String> countryCodes = new HashSet<>();
         for (JsonNode item : items) {
             long id = positiveLong(item.get("id"), "country.id");
-            String callingCode = text(item.get("code"), "country.code", 16);
-            if (!ids.add(id) || !callingCodes.add(callingCode)) {
+            String countryCode = text(item.get("code"), "country.code", 16);
+            if (!ids.add(id)) {
                 throw invalidResponse();
+            }
+            // Luban currently publishes multiple display variants for the same
+            // query code (for example USA and USA(Physics), both using US).
+            // The List endpoint cannot distinguish those variants, so retain
+            // the first stable option instead of rejecting the whole catalog.
+            if (!countryCodes.add(countryCode)) {
+                continue;
             }
             countries.add(new LubanCountryCatalogEntry(
                     id,
                     text(item.get("name_en"), "country.name_en", 128),
-                    text(item.get("name_cn"), "country.name_cn", 128),
-                    callingCode));
+                    localizedName(item),
+                    countryCode));
         }
         return List.copyOf(countries);
     }
@@ -59,11 +74,33 @@ final class LubanCatalogService {
                 }
                 result.add(new LubanServiceCatalogEntry(
                         serviceId,
+                        text(item.get("service_name"), "service_name", 128),
                         text(item.get("provider"), "provider", 128),
                         money(item.get("cost"))));
             }
         }
-        throw invalidResponse();
+        // The unfiltered upstream catalog is intentionally large and may not
+        // expose an empty page within our configured safety bound. Returning
+        // the bounded candidate set keeps this read-only picker usable; callers
+        // can narrow it with the supported service keyword.
+        return List.copyOf(result);
+    }
+
+    @Override
+    public List<ProviderCatalogCountry> catalogCountries() throws SmsProviderException {
+        return countries().stream()
+                .map(entry -> new ProviderCatalogCountry(
+                        entry.id(), entry.callingCode(), entry.nameEn(), entry.nameCn(), entry.callingCode()))
+                .toList();
+    }
+
+    @Override
+    public List<ProviderCatalogServiceItem> catalogServices(
+            String country, String service, String language) throws SmsProviderException {
+        return services(country, service, language).stream()
+                .map(entry -> new ProviderCatalogServiceItem(
+                        entry.serviceId(), entry.serviceName(), entry.provider(), entry.cost()))
+                .toList();
     }
 
     private static JsonNode successItems(JsonNode root) throws SmsProviderException {
@@ -116,6 +153,14 @@ final class LubanCatalogService {
             throw invalidResponse();
         }
         return value;
+    }
+
+    private static String localizedName(JsonNode item) throws SmsProviderException {
+        JsonNode nameZh = item.get("name_zh");
+        if (nameZh != null) {
+            return text(nameZh, "country.name_zh", 128);
+        }
+        return text(item.get("name_cn"), "country.name_cn", 128);
     }
 
     private static BigDecimal money(JsonNode node) throws SmsProviderException {

@@ -226,10 +226,49 @@ class CountryManagementIntegrationTests {
                 Boolean.class,
                 countryId);
         assertTrue(Boolean.TRUE.equals(deleted));
+
+        mockMvc.perform(get("/admin-api/countries/recycle-bin").session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].countryCode").value("DE"));
+        mockMvc.perform(post("/admin-api/countries/{countryId}/restore", countryId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version": 1}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.data.version").value(2));
+        assertFalse(Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "select deleted from product_country where id = ?", Boolean.class, countryId)));
     }
 
     @Test
-    void countryReferencedBySkuCannotBeDeletedAndFailureIsAudited() throws Exception {
+    void recycleBinCountryCanBePermanentlyDeletedFromDatabase() throws Exception {
+        AdminSession admin = adminSession("country_purge_admin");
+        long countryId = createdCountryId(admin, "DE", "+49", "德国", "Germany", 0);
+        deleteCountry(admin, countryId, 0, "移入回收站", "country-purge-soft")
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/admin-api/countries/{countryId}/purge", countryId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .header("X-Request-Id", "country-purge-hard")
+                        .param("version", "1"))
+                .andExpect(status().isOk());
+
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "select count(*) from product_country where id = ?", Integer.class, countryId));
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                select count(*) from sys_operation_log
+                where operation = 'COUNTRY_PURGE' and result = 'SUCCESS' and trace_id = 'country-purge-hard'
+                """, Integer.class));
+    }
+
+    @Test
+    void countryReferencedBySkuCanBeSoftDeletedButCannotBePurged() throws Exception {
         AdminSession admin = adminSession("country_in_use_admin");
         long countryId = createdCountryId(admin, "CA", "+1", "加拿大", "Canada", 0);
         jdbcTemplate.update("""
@@ -245,20 +284,31 @@ class CountryManagementIntegrationTests {
                 values ('CA_TELEGRAM_ANY_CNY', ?, ?, 2.5000, 'CNY', 1200)
                 """, countryId, serviceId);
 
-        deleteCountry(admin, countryId, 0, "仍有商品引用", "country-delete-in-use")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PRODUCT_COUNTRY_IN_USE"));
+        deleteCountry(admin, countryId, 0, "", "country-delete-in-use")
+                .andExpect(status().isOk());
 
         Boolean deleted = jdbcTemplate.queryForObject(
                 "select deleted from product_country where id = ?",
                 Boolean.class,
                 countryId);
-        assertFalse(Boolean.TRUE.equals(deleted));
+        assertTrue(Boolean.TRUE.equals(deleted));
         assertEquals(1, jdbcTemplate.queryForObject("""
                 select count(*) from sys_operation_log
-                where operation = 'COUNTRY_DELETE' and result = 'FAILED'
+                where operation = 'COUNTRY_DELETE' and result = 'SUCCESS'
                   and trace_id = 'country-delete-in-use'
                 """, Integer.class));
+
+        mockMvc.perform(delete("/admin-api/countries/{countryId}/purge", countryId)
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", admin.csrfToken())
+                        .header("X-Request-Id", "country-purge-in-use")
+                        .param("version", "1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_COUNTRY_IN_USE"));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "select count(*) from product_country where id = ? and deleted = true",
+                Integer.class,
+                countryId));
     }
 
     @Test

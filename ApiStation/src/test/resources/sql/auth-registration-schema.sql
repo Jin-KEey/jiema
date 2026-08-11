@@ -16,6 +16,7 @@ CREATE TABLE sys_user (
     locked_until TIMESTAMP(3),
     last_login_at TIMESTAMP(3),
     last_login_ip VARCHAR(64),
+    auth_version BIGINT NOT NULL DEFAULT 0,
     version BIGINT NOT NULL,
     deleted BOOLEAN NOT NULL,
     created_at TIMESTAMP(3) NOT NULL,

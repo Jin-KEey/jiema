@@ -16,4 +16,6 @@ public interface UserRepository {
     boolean assignDefaultUserRole(Long userId);
 
     Set<String> findActiveRoleCodes(Long userId);
+
+    UserSearchResult searchUsers(UserSearchCriteria criteria, int page, int size);
 }

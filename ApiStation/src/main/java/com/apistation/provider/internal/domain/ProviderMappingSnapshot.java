@@ -8,6 +8,7 @@ import java.util.Objects;
 public record ProviderMappingSnapshot(
         Long mappingId,
         String externalProductCode,
+        String externalProductUid,
         BigDecimal quotedCost,
         String currency) {
 
@@ -16,6 +17,7 @@ public record ProviderMappingSnapshot(
             throw new IllegalArgumentException("mappingId must be positive");
         }
         externalProductCode = requireText(externalProductCode, 128, "externalProductCode");
+        externalProductUid = optionalText(externalProductUid, 128, "externalProductUid");
         quotedCost = money(quotedCost);
         currency = requireText(currency, 3, "currency").toUpperCase(Locale.ROOT);
         if (!currency.matches("[A-Z]{3}")) {
@@ -28,7 +30,15 @@ public record ProviderMappingSnapshot(
             throw new IllegalArgumentException("productSkuId must be positive");
         }
         return new ProviderMappingSnapshot(
-                null, "MOCK-SKU-" + productSkuId, new BigDecimal("0.0000"), "CNY");
+                null, "MOCK-SKU-" + productSkuId, null, new BigDecimal("0.0000"), "CNY");
+    }
+
+    public ProviderMappingSnapshot(
+            Long mappingId,
+            String externalProductCode,
+            BigDecimal quotedCost,
+            String currency) {
+        this(mappingId, externalProductCode, null, quotedCost, currency);
     }
 
     private static BigDecimal money(BigDecimal value) {
@@ -52,5 +62,12 @@ public record ProviderMappingSnapshot(
             throw new IllegalArgumentException(field + " is invalid");
         }
         return normalized;
+    }
+
+    private static String optionalText(String value, int maxLength, String field) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return requireText(value, maxLength, field);
     }
 }

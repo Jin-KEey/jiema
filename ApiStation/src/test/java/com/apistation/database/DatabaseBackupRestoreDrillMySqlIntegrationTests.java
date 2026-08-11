@@ -73,12 +73,13 @@ class DatabaseBackupRestoreDrillMySqlIntegrationTests {
                     .locations("classpath:db/migration")
                     .cleanDisabled(true)
                     .load();
-            assertEquals(11, sourceFlyway.migrate().migrationsExecuted);
+            assertEquals(18, sourceFlyway.migrate().migrationsExecuted);
             seedSyntheticFixture(settings, sourceDatabase);
             SchemaSnapshot sourceSchema = readSchemaSnapshot(settings, sourceDatabase);
             BusinessSnapshot sourceBusiness = readBusinessSnapshot(settings, sourceDatabase);
-            assertEquals(27, sourceSchema.businessTableCount());
-            assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"),
+            assertEquals(30, sourceSchema.businessTableCount());
+            assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11",
+                            "12", "13", "14", "15", "16", "17", "18"),
                     sourceBusiness.migrationVersions());
 
             runPowerShell(settings, "New-ApiStationBackup.ps1", List.of(

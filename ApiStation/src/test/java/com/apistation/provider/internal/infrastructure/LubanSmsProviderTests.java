@@ -9,6 +9,7 @@ import com.apistation.provider.api.SmsNumberAcquisitionRequest;
 import com.apistation.provider.api.SmsNumberAllocation;
 import com.apistation.provider.api.SmsProviderException;
 import com.apistation.provider.api.SmsProviderFailureType;
+import com.apistation.provider.api.SmsProductMode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -169,6 +170,40 @@ class LubanSmsProviderTests {
                 new SmsCancellationRequest("C-2", "ORDER-1", "230698")));
     }
 
+    @Test
+    void generalSmsUsesPhoneAndKeywordForAcquisitionPollingAndRelease() throws Exception {
+        LubanApiClient client = mock(LubanApiClient.class);
+        MutableClock clock = new MutableClock(NOW);
+        LubanSmsProvider provider = provider(client, clock);
+        when(client.getKeywordNumber(null)).thenReturn(json("""
+                {"code":0,"msg":"","phone":"18888888888"}
+                """));
+
+        SmsNumberAllocation allocation = provider.acquireNumber(generalRequest());
+        assertEquals("KEYWORD:18888888888", allocation.externalAllocationId());
+        assertEquals("18888888888", allocation.phoneNumber());
+
+        when(client.getKeywordSms("18888888888", "网易")).thenReturn(json("""
+                {"code":400,"msg":"尚未收到短信,请稍后重试"}
+                """));
+        assertTrue(provider.pullMessages(generalQuery()).messages().isEmpty());
+
+        when(client.getKeywordSms("18888888888", "网易")).thenReturn(json("""
+                {"code":0,"msg":"【网易】您的登录通知已经送达。"}
+                """));
+        clock.set(NOW.plusSeconds(8));
+        SmsMessageBatch received = provider.pullMessages(generalQuery());
+        assertEquals("【网易】您的登录通知已经送达。", received.messages().getFirst().content());
+
+        when(client.delKeywordNumber("18888888888")).thenReturn(json("""
+                {"code":0,"msg":""}
+                """));
+        var cancelled = provider.cancelAllocation(new SmsCancellationRequest(
+                "C-GENERAL", "ORDER-1", "KEYWORD:18888888888", SmsProductMode.GENERAL_SMS));
+        assertEquals(SmsCancellationStatus.CANCELLED, cancelled.status());
+        verify(client).delKeywordNumber("18888888888");
+    }
+
     private LubanSmsProvider provider(LubanApiClient client, Clock clock) {
         return new LubanSmsProvider(client, properties(), clock);
     }
@@ -203,6 +238,20 @@ class LubanSmsProviderTests {
     private SmsMessageQuery query(Instant receivedAfter) {
         return new SmsMessageQuery(
                 "PULL-1", "ORDER-1", "230698", receivedAfter, 20);
+    }
+
+    private SmsNumberAcquisitionRequest generalRequest() {
+        return new SmsNumberAcquisitionRequest(
+                "REQ-GENERAL", "ORDER-1", 100L, "GENERAL_SMS",
+                new BigDecimal("0.4300"), "CNY", "CN", "GENERAL",
+                null, "ATTEMPT-GENERAL", NOW.plusSeconds(60),
+                SmsProductMode.GENERAL_SMS, "网易");
+    }
+
+    private SmsMessageQuery generalQuery() {
+        return new SmsMessageQuery(
+                "PULL-GENERAL", "ORDER-1", "KEYWORD:18888888888",
+                null, 20, SmsProductMode.GENERAL_SMS, "网易");
     }
 
     private JsonNode json(String value) throws Exception {

@@ -1,6 +1,8 @@
 DROP TABLE IF EXISTS sms_message;
 DROP TABLE IF EXISTS sms_number;
 DROP TABLE IF EXISTS sms_order_provider_attempt;
+DROP TABLE IF EXISTS provider_route_rule;
+DROP TABLE IF EXISTS provider_product_mapping;
 DROP TABLE IF EXISTS provider;
 DROP TABLE IF EXISTS sms_order_status_log;
 DROP TABLE IF EXISTS sms_order;

@@ -10,6 +10,7 @@ record ProviderFlowWorkItem(
         String attemptNo,
         String requestId,
         String externalProductCode,
+        String externalProductUid,
         BigDecimal quotedCost,
         String currency,
         String externalAllocationId,

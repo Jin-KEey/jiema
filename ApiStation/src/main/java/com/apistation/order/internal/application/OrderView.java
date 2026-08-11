@@ -2,6 +2,7 @@ package com.apistation.order.internal.application;
 
 import com.apistation.order.api.OrderStatus;
 import com.apistation.order.internal.domain.SmsOrder;
+import com.apistation.product.api.ProductType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -23,7 +24,9 @@ public record OrderView(
         LocalDateTime expiresAt,
         long version,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        ProductType productType,
+        String receptionKeyword) {
 
     static OrderView from(SmsOrder order) {
         return new OrderView(
@@ -43,6 +46,8 @@ public record OrderView(
                 order.expiresAt(),
                 order.version(),
                 order.createdAt(),
-                order.updatedAt());
+                order.updatedAt(),
+                order.productTypeSnapshot(),
+                order.receptionKeyword());
     }
 }

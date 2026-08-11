@@ -51,6 +51,9 @@ public class ProviderOrderAttempt {
     @Column(name = "external_product_code_snapshot", length = 128, updatable = false)
     private String externalProductCodeSnapshot;
 
+    @Column(name = "external_product_uid_snapshot", length = 128, updatable = false)
+    private String externalProductUidSnapshot;
+
     @Column(name = "provider_cost_snapshot", precision = 19, scale = 4, updatable = false)
     private BigDecimal providerCostSnapshot;
 
@@ -95,6 +98,7 @@ public class ProviderOrderAttempt {
         ProviderMappingSnapshot checkedMapping = Objects.requireNonNull(mapping, "mapping must not be null");
         this.providerMappingId = checkedMapping.mappingId();
         this.externalProductCodeSnapshot = checkedMapping.externalProductCode();
+        this.externalProductUidSnapshot = checkedMapping.externalProductUid();
         this.providerCostSnapshot = checkedMapping.quotedCost();
         this.currencySnapshot = checkedMapping.currency();
         this.sequenceNo = 1;
@@ -200,6 +204,7 @@ public class ProviderOrderAttempt {
     public String attemptNo() { return attemptNo; }
     public String requestId() { return requestId; }
     public String externalProductCodeSnapshot() { return externalProductCodeSnapshot; }
+    public String externalProductUidSnapshot() { return externalProductUidSnapshot; }
     public BigDecimal providerCostSnapshot() { return providerCostSnapshot; }
     public String currencySnapshot() { return currencySnapshot; }
     public String externalOrderId() { return externalOrderId; }

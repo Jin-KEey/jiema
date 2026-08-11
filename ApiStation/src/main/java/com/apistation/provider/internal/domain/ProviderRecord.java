@@ -68,12 +68,35 @@ public class ProviderRecord {
     }
 
     public boolean isUsableByAdapter(String expectedProviderCode) {
-        if (!providerCode.equals(expectedProviderCode) || !"ACTIVE".equals(status)) {
+        if (!isCompatibleWithAdapter(expectedProviderCode) || !isActive()) {
+            return false;
+        }
+        return true;
+    }
+
+    public boolean isCompatibleWithAdapter(String expectedProviderCode) {
+        if (!providerCode.equals(expectedProviderCode)) {
             return false;
         }
         return "MOCK".equals(providerCode)
                 ? "MOCK".equals(providerType)
                 : "HTTP_API".equals(providerType);
+    }
+
+    public boolean isActive() {
+        return "ACTIVE".equals(status);
+    }
+
+    public void activate() {
+        status = "ACTIVE";
+    }
+
+    public void deactivate() {
+        status = "INACTIVE";
+    }
+
+    public void enterMaintenance() {
+        status = "MAINTENANCE";
     }
 
     @PrePersist
@@ -94,6 +117,14 @@ public class ProviderRecord {
 
     public Long id() { return id; }
     public String providerCode() { return providerCode; }
+    public String providerName() { return providerName; }
+    public String providerType() { return providerType; }
+    public int priority() { return priority; }
+    public String status() { return status; }
+    public String healthStatus() { return healthStatus; }
+    public long version() { return version; }
+    public LocalDateTime createdAt() { return createdAt; }
+    public LocalDateTime updatedAt() { return updatedAt; }
 
     private static String requireText(String value, int maxLength, String field) {
         Objects.requireNonNull(value, field + " must not be null");

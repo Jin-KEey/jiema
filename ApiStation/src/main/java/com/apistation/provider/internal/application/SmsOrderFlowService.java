@@ -17,6 +17,7 @@ import com.apistation.provider.api.SmsNumberAllocation;
 import com.apistation.provider.api.SmsProvider;
 import com.apistation.provider.api.SmsProviderException;
 import com.apistation.provider.api.SmsProviderRetryDisposition;
+import com.apistation.provider.api.SmsProductMode;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -73,9 +74,29 @@ public class SmsOrderFlowService {
      * 执行一次可重入流程。此方法故意不启用事务；每个数据库阶段由 transaction 使用独立短事务。
      */
     public SmsOrderFlowResult execute(String orderNo) {
-        SmsProvider smsProvider = providerRegistry.requireSingleProvider();
-        String providerCode = smsProvider.providerCode();
-        Long providerId = providerRegistration.requireActive(providerCode);
+        return execute(orderNo, null);
+    }
+
+    public SmsOrderFlowResult execute(String orderNo, Long assignedProviderId) {
+        ProviderSelection selection = providerRegistration.requireForOrder(assignedProviderId);
+        return executeWithSelection(orderNo, selection);
+    }
+
+    public SmsOrderFlowResult execute(
+            String orderNo,
+            Long assignedProviderId,
+            Long productSkuId) {
+        ProviderSelection selection = providerRegistration.requireForOrder(
+                assignedProviderId, productSkuId);
+        return executeWithSelection(orderNo, selection);
+    }
+
+    private SmsOrderFlowResult executeWithSelection(
+            String orderNo,
+            ProviderSelection selection) {
+        SmsProvider smsProvider = providerRegistry.requireProvider(selection.providerCode());
+        String providerCode = selection.providerCode();
+        Long providerId = selection.providerId();
         ProviderFlowWorkItem work;
         try {
             work = transaction.prepare(orderNo, providerId, providerCode);
@@ -133,7 +154,9 @@ public class SmsOrderFlowService {
                     work.order().orderNo(),
                     work.externalAllocationId(),
                     null,
-                    20));
+                    20,
+                    SmsProductMode.valueOf(work.order().productType().name()),
+                    work.order().receptionKeyword()));
             int processed = 0;
             for (var message : batch.messages()) {
                 try {
@@ -276,7 +299,10 @@ public class SmsOrderFlowService {
                 work.order().serviceCode(),
                 null,
                 work.attemptNo(),
-                deadline);
+                deadline,
+                SmsProductMode.valueOf(work.order().productType().name()),
+                work.order().receptionKeyword(),
+                work.externalProductUid());
     }
 
     private static SmsOrderFlowResult result(

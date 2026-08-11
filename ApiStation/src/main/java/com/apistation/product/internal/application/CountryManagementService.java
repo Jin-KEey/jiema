@@ -1,7 +1,5 @@
 package com.apistation.product.internal.application;
 
-import com.apistation.auth.api.OperationAuditCommand;
-import com.apistation.auth.api.OperationAuditWriter;
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.product.api.CountryStatus;
 import com.apistation.product.api.ProductErrorCode;
@@ -28,20 +26,20 @@ public class CountryManagementService {
     public static final String COUNTRY_UPDATE = "COUNTRY_UPDATE";
     public static final String COUNTRY_STATUS_CHANGE = "COUNTRY_STATUS_CHANGE";
     public static final String COUNTRY_DELETE = "COUNTRY_DELETE";
+    public static final String COUNTRY_RESTORE = "COUNTRY_RESTORE";
+    public static final String COUNTRY_PURGE = "COUNTRY_PURGE";
 
     private static final Logger log = LoggerFactory.getLogger(CountryManagementService.class);
-    private static final String OPERATOR_TYPE = "ADMIN";
-    private static final String MODULE = "PRODUCT";
     private static final String TARGET_TYPE = "COUNTRY";
 
     private final CountryRepository countryRepository;
-    private final OperationAuditWriter operationAuditWriter;
+    private final ProductOperationAudit operationAudit;
 
     public CountryManagementService(
             CountryRepository countryRepository,
-            OperationAuditWriter operationAuditWriter) {
+            ProductOperationAudit operationAudit) {
         this.countryRepository = countryRepository;
-        this.operationAuditWriter = operationAuditWriter;
+        this.operationAudit = operationAudit;
     }
 
     @Transactional
@@ -239,20 +237,6 @@ public class CountryManagementService {
                 command.operatorId(),
                 command.clientIp(),
                 command.traceId());
-        if (countryRepository.hasSkuReferences(country.id())) {
-            auditFailure(
-                    COUNTRY_DELETE,
-                    country.id().toString(),
-                    command.operatorId(),
-                    command.clientIp(),
-                    command.traceId(),
-                    Map.of(
-                            "countryCode", country.countryCode(),
-                            "previousStatus", country.status().name(),
-                            "reason", command.reason()),
-                    ProductErrorCode.COUNTRY_IN_USE);
-            throw new BusinessException(ProductErrorCode.COUNTRY_IN_USE);
-        }
         CountryStatus previousStatus = country.status();
         country.softDelete();
         try {
@@ -276,6 +260,59 @@ public class CountryManagementService {
                         "previousStatus", previousStatus.name(),
                         "reason", command.reason()));
         log.info("country_deleted operator_id={} country_id={} country_code={}",
+                command.operatorId(), country.id(), country.countryCode());
+    }
+
+    @Transactional
+    public CountryItem restore(RestoreCountryCommand command) {
+        Country country = countryRepository.findByIdIncludingDeleted(command.countryId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.COUNTRY_NOT_FOUND));
+        verifyVersion(country, command.version(), COUNTRY_RESTORE,
+                command.operatorId(), command.clientIp(), command.traceId());
+        country.restore();
+        try {
+            countryRepository.save(country);
+        } catch (ObjectOptimisticLockingFailureException exception) {
+            throw optimisticConflict(country, COUNTRY_RESTORE,
+                    command.operatorId(), command.clientIp(), command.traceId());
+        }
+        recordSuccess(COUNTRY_RESTORE, country.id().toString(), command.operatorId(),
+                command.clientIp(), command.traceId(), Map.of(
+                        "countryCode", country.countryCode(),
+                        "currentStatus", country.status().name(),
+                        "reason", command.reason()));
+        log.info("country_restored operator_id={} country_id={} country_code={}",
+                command.operatorId(), country.id(), country.countryCode());
+        return CountryItem.from(country);
+    }
+
+    @Transactional
+    public void purge(PurgeCountryCommand command) {
+        Country country = countryRepository.findByIdIncludingDeleted(command.countryId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.COUNTRY_NOT_FOUND));
+        verifyVersion(country, command.version(), COUNTRY_PURGE,
+                command.operatorId(), command.clientIp(), command.traceId());
+        if (countryRepository.hasSkuReferences(country.id())) {
+            auditFailure(COUNTRY_PURGE, country.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "countryCode", country.countryCode(),
+                            "reason", command.reason()), ProductErrorCode.COUNTRY_IN_USE);
+            throw new BusinessException(ProductErrorCode.COUNTRY_IN_USE);
+        }
+        try {
+            countryRepository.deletePermanently(country);
+        } catch (DataIntegrityViolationException exception) {
+            auditFailure(COUNTRY_PURGE, country.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "countryCode", country.countryCode(),
+                            "reason", command.reason()), ProductErrorCode.COUNTRY_IN_USE);
+            throw new BusinessException(ProductErrorCode.COUNTRY_IN_USE);
+        }
+        recordSuccess(COUNTRY_PURGE, country.id().toString(), command.operatorId(),
+                command.clientIp(), command.traceId(), Map.of(
+                        "countryCode", country.countryCode(),
+                        "reason", command.reason()));
+        log.info("country_purged operator_id={} country_id={} country_code={}",
                 command.operatorId(), country.id(), country.countryCode());
     }
 
@@ -336,8 +373,8 @@ public class CountryManagementService {
             String clientIp,
             String traceId,
             Map<String, String> details) {
-        operationAuditWriter.recordSuccess(auditCommand(
-                operation, targetId, operatorId, clientIp, traceId, details));
+        operationAudit.recordSuccess(
+                TARGET_TYPE, operation, targetId, operatorId, clientIp, traceId, details);
     }
 
     private void auditFailure(
@@ -348,29 +385,8 @@ public class CountryManagementService {
             String traceId,
             Map<String, String> details,
             ProductErrorCode errorCode) {
-        Map<String, String> controlled = new LinkedHashMap<>(details);
-        controlled.put("errorCode", errorCode.code());
-        operationAuditWriter.recordFailureSafely(auditCommand(
-                operation, targetId, operatorId, clientIp, traceId, controlled));
-    }
-
-    private OperationAuditCommand auditCommand(
-            String operation,
-            String targetId,
-            Long operatorId,
-            String clientIp,
-            String traceId,
-            Map<String, String> details) {
-        return new OperationAuditCommand(
-                operatorId,
-                OPERATOR_TYPE,
-                MODULE,
-                operation,
-                TARGET_TYPE,
-                targetId,
-                details,
-                clientIp,
-                traceId);
+        operationAudit.recordFailure(
+                TARGET_TYPE, operation, targetId, operatorId, clientIp, traceId, details, errorCode);
     }
 
     private static String changedFields(

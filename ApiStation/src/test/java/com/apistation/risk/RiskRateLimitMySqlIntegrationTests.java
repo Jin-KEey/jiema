@@ -82,7 +82,7 @@ class RiskRateLimitMySqlIntegrationTests {
                             RiskRuleStatus.ACTIVE, userId, "127.0.0.1", "mysql-risk-create"));
             ruleId = created.id();
 
-            assertEquals(10, jdbcTemplate.queryForObject(
+            assertEquals(18, jdbcTemplate.queryForObject(
                     "select count(*) from flyway_schema_history where success = 1", Integer.class));
             assertEquals("RATE_LIMIT", jdbcTemplate.queryForObject(
                     "select rule_type from risk_rule where id = ?", String.class, ruleId));

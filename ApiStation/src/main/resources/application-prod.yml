@@ -23,6 +23,11 @@ spring:
       database: ${REDIS_DATABASE:0}
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:3s}
       timeout: ${REDIS_TIMEOUT:3s}
+  session:
+    store-type: redis
+    timeout: ${SESSION_TIMEOUT:30d}
+    redis:
+      namespace: ${SPRING_SESSION_REDIS_NAMESPACE:apistation:session}
 
 springdoc:
   api-docs:
@@ -47,6 +52,8 @@ logging:
     org.springframework.security: WARN
 
 apistation:
+  identity:
+    enabled: ${APISTATION_IDENTITY_ENABLED:true}
   alerting:
     enabled: ${APISTATION_ALERTING_ENABLED:true}
   risk:
@@ -97,6 +104,21 @@ apistation:
       allocation-ttl: ${APISTATION_PROVIDER_LUBAN_ALLOCATION_TTL:}
       currency: ${APISTATION_PROVIDER_LUBAN_CURRENCY:}
       retry-after: ${APISTATION_PROVIDER_LUBAN_RETRY_AFTER:5s}
+    haozhuma:
+      enabled: ${APISTATION_PROVIDER_HAOZHUMA_ENABLED:false}
+      base-uri: ${APISTATION_PROVIDER_HAOZHUMA_BASE_URI:https://api.haozhuma.com/sms/}
+      connect-timeout: ${APISTATION_PROVIDER_HAOZHUMA_CONNECT_TIMEOUT:3s}
+      request-timeout: ${APISTATION_PROVIDER_HAOZHUMA_REQUEST_TIMEOUT:8s}
+      max-response-bytes: ${APISTATION_PROVIDER_HAOZHUMA_MAX_RESPONSE_BYTES:65536}
+      allocation-ttl: ${APISTATION_PROVIDER_HAOZHUMA_ALLOCATION_TTL:20m}
+      currency: ${APISTATION_PROVIDER_HAOZHUMA_CURRENCY:}
+      retry-after: ${APISTATION_PROVIDER_HAOZHUMA_RETRY_AFTER:5s}
+      credentials:
+        enabled: ${APISTATION_PROVIDER_HAOZHUMA_CREDENTIALS_ENABLED:false}
+        active-secret-environment-variable: ${APISTATION_PROVIDER_HAOZHUMA_CREDENTIALS_ACTIVE_SECRET_ENV:}
+        active-secret-version: ${APISTATION_PROVIDER_HAOZHUMA_CREDENTIALS_ACTIVE_SECRET_VERSION:}
+        previous-secret-environment-variable: ${APISTATION_PROVIDER_HAOZHUMA_CREDENTIALS_PREVIOUS_SECRET_ENV:}
+        previous-secret-version: ${APISTATION_PROVIDER_HAOZHUMA_CREDENTIALS_PREVIOUS_SECRET_VERSION:}
     credentials:
       enabled: ${APISTATION_PROVIDER_CREDENTIALS_ENABLED:false}
       provider-code: ${APISTATION_PROVIDER_CREDENTIALS_PROVIDER_CODE:}

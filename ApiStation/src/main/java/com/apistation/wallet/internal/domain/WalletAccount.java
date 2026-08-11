@@ -111,6 +111,46 @@ public class WalletAccount {
                 frozenBalance);
     }
 
+    /**
+     * Applies an administrator adjustment to the available balance while
+     * preserving the normal wallet invariants. The delta may be positive or
+     * negative; frozen funds are intentionally never changed by this method.
+     */
+    public WalletBalanceChange adjustAvailable(BigDecimal delta) {
+        Objects.requireNonNull(delta, "delta must not be null");
+        if (status != WalletStatus.ACTIVE) {
+            throw new WalletBalanceException(WalletBalanceFailure.ACCOUNT_UNAVAILABLE);
+        }
+        BigDecimal normalized;
+        try {
+            normalized = delta.setScale(4, RoundingMode.UNNECESSARY);
+            if (normalized.signum() == 0) {
+                return new WalletBalanceChange(
+                        availableBalance,
+                        availableBalance,
+                        frozenBalance,
+                        frozenBalance);
+            }
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException("delta supports at most four decimal places", exception);
+        }
+        BigDecimal availableBefore = availableBalance;
+        BigDecimal next = availableBalance.add(normalized);
+        if (next.signum() < 0) {
+            throw new WalletBalanceException(WalletBalanceFailure.INSUFFICIENT_AVAILABLE);
+        }
+        if (next.precision() > 19) {
+            throw new WalletBalanceException(WalletBalanceFailure.BALANCE_LIMIT_EXCEEDED);
+        }
+        availableBalance = next.setScale(4, RoundingMode.UNNECESSARY);
+        validateBalances();
+        return new WalletBalanceChange(
+                availableBefore,
+                availableBalance,
+                frozenBalance,
+                frozenBalance);
+    }
+
     @PrePersist
     void onCreate() {
         validateBalances();

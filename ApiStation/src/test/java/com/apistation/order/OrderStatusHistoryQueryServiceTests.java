@@ -20,7 +20,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,7 +44,10 @@ class OrderStatusHistoryQueryServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new OrderStatusHistoryQueryService(orderRepository, historyRepository);
+        service = new OrderStatusHistoryQueryService(
+                orderRepository,
+                historyRepository,
+                Clock.fixed(Instant.parse("2026-08-01T09:10:00Z"), ZoneOffset.UTC));
     }
 
     @Test
@@ -81,6 +87,22 @@ class OrderStatusHistoryQueryServiceTests {
         assertEquals("provider raw secret", result.items().getFirst().reasonMessage());
         assertEquals(88L, result.items().getFirst().operatorId());
         assertEquals("provider-trace", result.items().getFirst().traceId());
+    }
+
+    @Test
+    void customerHistoryIsHiddenTwentyMinutesAfterMessageReceipt() {
+        SmsOrder order = order();
+        ReflectionTestUtils.setField(order, "createdAt", LocalDateTime.of(2026, 8, 1, 8, 50));
+        ReflectionTestUtils.setField(order, "expiresAt", LocalDateTime.of(2026, 8, 1, 10, 0));
+        ReflectionTestUtils.setField(
+                order, "messageReceivedAt", LocalDateTime.of(2026, 8, 1, 8, 50));
+        when(orderRepository.findByOrderNoAndUserId("SO-ONE", 7L))
+                .thenReturn(Optional.of(order));
+
+        assertError(
+                OrderErrorCode.ORDER_NOT_FOUND,
+                () -> service.getMine(7L, "SO-ONE", 0, 20));
+        verify(historyRepository, never()).findByOrderId(31L, 0, 20);
     }
 
     @Test

@@ -41,8 +41,11 @@ class ApiClientRepositoryAdapter implements ApiClientRepository {
 
     @Override
     public ApiClientSearchResult search(ApiClientSearchCriteria criteria, int page, int size) {
-        Specification<ApiClient> specification = (root, query, builder) ->
-                builder.equal(root.get("userId"), criteria.userId());
+        Specification<ApiClient> specification = (root, query, builder) -> builder.conjunction();
+        if (criteria.userId() != null) {
+            specification = specification.and((root, query, builder) ->
+                    builder.equal(root.get("userId"), criteria.userId()));
+        }
         if (criteria.keyword() != null) {
             String pattern = "%" + criteria.keyword().toLowerCase(Locale.ROOT) + "%";
             specification = specification.and((root, query, builder) -> builder.or(

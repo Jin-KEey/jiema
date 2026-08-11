@@ -1,6 +1,7 @@
 package com.apistation.product.internal.application;
 
 import com.apistation.product.api.SkuStatus;
+import com.apistation.product.api.ProductType;
 import com.apistation.product.internal.domain.ProductSku;
 
 import java.math.BigDecimal;
@@ -24,7 +25,8 @@ public record SkuItem(
         SkuStatus status,
         long version,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        ProductType productType) {
 
     static SkuItem from(ProductSku sku) {
         return new SkuItem(
@@ -45,6 +47,7 @@ public record SkuItem(
                 sku.status(),
                 sku.version(),
                 sku.createdAt(),
-                sku.updatedAt());
+                sku.updatedAt(),
+                sku.productType());
     }
 }

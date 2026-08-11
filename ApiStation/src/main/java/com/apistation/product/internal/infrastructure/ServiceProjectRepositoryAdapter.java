@@ -38,15 +38,37 @@ class ServiceProjectRepositoryAdapter implements ServiceProjectRepository {
     }
 
     @Override
+    public Optional<ServiceProject> findByIdIncludingDeleted(Long serviceId) {
+        return jpaRepository.findByIdAndDeletedTrue(serviceId);
+    }
+
+    @Override
     public ServiceProject save(ServiceProject serviceProject) {
         return jpaRepository.saveAndFlush(serviceProject);
     }
 
     @Override
+    public void deletePermanently(ServiceProject serviceProject) {
+        jpaRepository.delete(serviceProject);
+        jpaRepository.flush();
+    }
+
+    @Override
     public ServiceProjectSearchResult search(
             ServiceProjectSearchCriteria criteria, int page, int size) {
+        return search(criteria, page, size, false);
+    }
+
+    @Override
+    public ServiceProjectSearchResult searchDeleted(
+            ServiceProjectSearchCriteria criteria, int page, int size) {
+        return search(criteria, page, size, true);
+    }
+
+    private ServiceProjectSearchResult search(
+            ServiceProjectSearchCriteria criteria, int page, int size, boolean deleted) {
         Specification<ServiceProject> specification = (root, query, builder) ->
-                builder.isFalse(root.get("deleted"));
+                deleted ? builder.isTrue(root.get("deleted")) : builder.isFalse(root.get("deleted"));
         if (criteria.status() != null) {
             specification = specification.and((root, query, builder) ->
                     builder.equal(root.get("status"), criteria.status()));

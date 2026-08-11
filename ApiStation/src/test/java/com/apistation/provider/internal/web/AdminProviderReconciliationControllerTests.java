@@ -41,7 +41,7 @@ class AdminProviderReconciliationControllerTests {
         request.setRemoteAddr("127.0.0.1");
 
         var response = controller.report(
-                new AuthenticatedUser(7L, "admin", "Admin", Set.of("ADMIN")),
+                new AuthenticatedUser(7L, "admin", "Admin", Set.of("ADMIN"), 0L),
                 "en", 1, 25, request);
 
         assertEquals(report, response.data());
@@ -66,7 +66,7 @@ class AdminProviderReconciliationControllerTests {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("127.0.0.1");
         AuthenticatedUser admin = new AuthenticatedUser(
-                7L, "admin", "Admin", Set.of("ADMIN"));
+                7L, "admin", "Admin", Set.of("ADMIN"), 0L);
 
         assertThrows(SmsProviderException.class, () ->
                 controller.report(admin, "zh", 3, 10, request));

@@ -27,7 +27,7 @@ class WebsiteRiskRateLimitFilterTests {
 
     @Test
     void rejectedWebsiteRequestCarriesRetryAndTraceHeaders() throws Exception {
-        AuthenticatedUser user = new AuthenticatedUser(42L, "risk_user", "Risk", Set.of("USER"));
+        AuthenticatedUser user = new AuthenticatedUser(42L, "risk_user", "Risk", Set.of("USER"), 0L);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, null, Set.of()));
         WebsiteRiskRateLimitFilter filter = new WebsiteRiskRateLimitFilter(context -> {

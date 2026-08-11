@@ -1,6 +1,7 @@
 package com.apistation.product.internal.application;
 
 import com.apistation.product.internal.domain.ProductSku;
+import com.apistation.product.api.ProductType;
 
 import java.math.BigDecimal;
 
@@ -17,7 +18,8 @@ public record ProductListItem(
         BigDecimal salePrice,
         String currency,
         int validitySeconds,
-        Integer dailyLimitPerUser) {
+        Integer dailyLimitPerUser,
+        ProductType productType) {
 
     static ProductListItem from(ProductSku sku) {
         return new ProductListItem(
@@ -33,6 +35,7 @@ public record ProductListItem(
                 sku.salePrice(),
                 sku.currency(),
                 sku.validitySeconds(),
-                sku.dailyLimitPerUser());
+                sku.dailyLimitPerUser(),
+                sku.productType());
     }
 }

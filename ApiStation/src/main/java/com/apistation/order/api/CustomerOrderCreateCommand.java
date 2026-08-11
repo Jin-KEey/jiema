@@ -5,5 +5,12 @@ public record CustomerOrderCreateCommand(
         String skuCode,
         String idempotencyKey,
         String clientIp,
-        String traceId) {
+        String traceId,
+        String receptionKeyword) {
+
+    public CustomerOrderCreateCommand(
+            Long userId, String skuCode, String idempotencyKey,
+            String clientIp, String traceId) {
+        this(userId, skuCode, idempotencyKey, clientIp, traceId, null);
+    }
 }

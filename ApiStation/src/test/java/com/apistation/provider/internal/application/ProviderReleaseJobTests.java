@@ -69,8 +69,8 @@ class ProviderReleaseJobTests {
         SmsProvider provider = mock(SmsProvider.class);
         when(provider.providerCode()).thenReturn("LUBAN");
         when(provider.capabilities()).thenReturn(new SmsProviderCapabilities(true, false, true));
-        when(registry.requireSingleProvider()).thenReturn(provider);
-        when(registration.requireActive("LUBAN")).thenReturn(2L);
+        when(registry.providers()).thenReturn(List.of(provider));
+        when(registration.requireRegistered("LUBAN")).thenReturn(2L);
         when(repository.findReady("LUBAN", 20)).thenReturn(List.of(
                 new ProviderReleaseCandidate(9L, "ORDER-1", "230698", "LUBAN")));
         ProviderReleaseJob job = new ProviderReleaseJob(

@@ -9,6 +9,7 @@ CREATE TABLE sms_order_provider_attempt (
     request_id VARCHAR(128),
     provider_cost DECIMAL(19,4),
     external_product_code_snapshot VARCHAR(128),
+    external_product_uid_snapshot VARCHAR(128),
     provider_cost_snapshot DECIMAL(19,4),
     currency_snapshot VARCHAR(3),
     status VARCHAR(32) NOT NULL,

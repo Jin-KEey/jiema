@@ -71,6 +71,16 @@ class LubanApiClientTests {
     }
 
     @Test
+    void serviceListOmitsOptionalBlankServiceFilter() throws Exception {
+        client(Duration.ofSeconds(2), 4096).list("USA", "", "en", 1);
+
+        assertEquals("/v2/api/List", path.get());
+        assertTrue(rawQuery.get().contains("country=USA"));
+        assertFalse(rawQuery.get().contains("service="));
+        assertTrue(rawQuery.get().contains("language=en"));
+    }
+
+    @Test
     void purchasePollingReleaseAndHistoryUseFrozenPathsAndDocumentedParameters() throws Exception {
         LubanApiClient client = client(Duration.ofSeconds(2), 4096);
 
@@ -91,6 +101,28 @@ class LubanApiClientTests {
         assertEquals("/v2/api/smsHistory", path.get());
         assertTrue(rawQuery.get().contains("language=zh"));
         assertTrue(rawQuery.get().contains("page=3"));
+    }
+
+    @Test
+    void keywordSmsEndpointsUseDocumentedPathsAndParameters() throws Exception {
+        LubanApiClient client = client(Duration.ofSeconds(2), 4096);
+
+        client.getKeywordNumber(null);
+        assertEquals("/v2/api/getKeywordNumber", path.get());
+        assertFalse(rawQuery.get().contains("phone="));
+
+        client.getKeywordSms("18888888888", "网易 登录");
+        assertEquals("/v2/api/getKeywordSms", path.get());
+        assertTrue(rawQuery.get().contains("phone=18888888888"));
+        assertTrue(rawQuery.get().contains("keyword=%E7%BD%91%E6%98%93%20%E7%99%BB%E5%BD%95"));
+
+        client.delKeywordNumber("18888888888");
+        assertEquals("/v2/api/delKeywordNumber", path.get());
+        assertTrue(rawQuery.get().contains("phone=18888888888"));
+
+        client.keywordSmsHistory(4);
+        assertEquals("/v2/api/keywordSmsHistory", path.get());
+        assertTrue(rawQuery.get().contains("page=4"));
     }
 
     @Test

@@ -66,7 +66,9 @@ public class SmsOrderFlowJob {
         int errors = 0;
         for (ProviderFlowCandidate candidate : candidates) {
             try {
-                SmsOrderFlowOutcome outcome = flowService.execute(candidate.orderNo()).outcome();
+                SmsOrderFlowOutcome outcome = flowService.execute(
+                        candidate.orderNo(), candidate.assignedProviderId(),
+                        candidate.productSkuId()).outcome();
                 switch (outcome) {
                     case COMPLETED -> completed++;
                     case WAITING_MESSAGE -> waiting++;

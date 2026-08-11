@@ -44,6 +44,24 @@ public class CountryQueryService {
     }
 
     @Transactional(readOnly = true)
+    public CountryPage searchDeleted(CountryQuery query) {
+        if (query.page() < 0 || query.size() < 1 || query.size() > 100) {
+            throw new BusinessException(ProductErrorCode.INVALID_COUNTRY_QUERY);
+        }
+        String keyword = normalizeOptional(query.keyword());
+        CountrySearchResult result = countryRepository.searchDeleted(
+                new CountrySearchCriteria(keyword, query.status()),
+                query.page(),
+                query.size());
+        return new CountryPage(
+                result.items().stream().map(CountryItem::from).toList(),
+                query.page(),
+                query.size(),
+                result.totalElements(),
+                result.totalPages());
+    }
+
+    @Transactional(readOnly = true)
     public List<CountryListItem> findActive() {
         return countryRepository.findActive().stream().map(CountryListItem::from).toList();
     }

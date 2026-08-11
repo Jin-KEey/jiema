@@ -36,6 +36,10 @@ AS-HMAC-SHA256-V1
 
 查询参数按 UTF-8 百分号解码，再以 RFC 3986 非保留字符规则和大写百分号重新编码，最后按编码后的名称和值排序。重复键保留；没有 `=` 的参数按空值处理；`+` 是字面加号，不是空格。正文摘要必须使用实际发送的原始字节。
 
+## 订单与短信可见窗口
+
+`GET /open-api/v1/orders/{orderNo}` 和 `GET /open-api/v1/orders/{orderNo}/messages` 只返回当前 Client 所属用户、创建后严格未满 20 分钟且订单自然有效期未到的订单。到达任一截止点时按不存在处理；消息接口会先检查订单可见性，再读取和解密短信，因此过期请求不会返回号码、短信或验证码。这个规则只限制客户投影，不删除订单、资金、消息、供应商或审计事实；ADMIN 内部查询不使用该窗口。
+
 ## Java 21 单文件示例
 
 [ApiStationOpenApiExample.java](./ApiStationOpenApiExample.java) 只使用 JDK 21，覆盖一个无正文 GET 和一个 JSON POST，并在内存中生成时间戳、随机 nonce、正文摘要和 HMAC。Client ID 与 Secret 只从当前 PowerShell 进程环境读取：

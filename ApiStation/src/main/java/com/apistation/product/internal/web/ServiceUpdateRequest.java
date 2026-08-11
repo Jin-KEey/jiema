@@ -33,7 +33,6 @@ record ServiceUpdateRequest(
         @PositiveOrZero
         Long version,
 
-        @NotBlank
         @Size(max = 255)
         String reason) {
 }

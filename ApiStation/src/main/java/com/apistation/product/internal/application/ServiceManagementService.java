@@ -1,7 +1,5 @@
 package com.apistation.product.internal.application;
 
-import com.apistation.auth.api.OperationAuditCommand;
-import com.apistation.auth.api.OperationAuditWriter;
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.product.api.ProductErrorCode;
 import com.apistation.product.api.ServiceStatus;
@@ -28,20 +26,20 @@ public class ServiceManagementService {
     public static final String SERVICE_UPDATE = "SERVICE_UPDATE";
     public static final String SERVICE_STATUS_CHANGE = "SERVICE_STATUS_CHANGE";
     public static final String SERVICE_DELETE = "SERVICE_DELETE";
+    public static final String SERVICE_RESTORE = "SERVICE_RESTORE";
+    public static final String SERVICE_PURGE = "SERVICE_PURGE";
 
     private static final Logger log = LoggerFactory.getLogger(ServiceManagementService.class);
-    private static final String OPERATOR_TYPE = "ADMIN";
-    private static final String MODULE = "PRODUCT";
     private static final String TARGET_TYPE = "SERVICE";
 
     private final ServiceProjectRepository serviceProjectRepository;
-    private final OperationAuditWriter operationAuditWriter;
+    private final ProductOperationAudit operationAudit;
 
     public ServiceManagementService(
             ServiceProjectRepository serviceProjectRepository,
-            OperationAuditWriter operationAuditWriter) {
+            ProductOperationAudit operationAudit) {
         this.serviceProjectRepository = serviceProjectRepository;
-        this.operationAuditWriter = operationAuditWriter;
+        this.operationAudit = operationAudit;
     }
 
     @Transactional
@@ -240,20 +238,6 @@ public class ServiceManagementService {
                 command.operatorId(),
                 command.clientIp(),
                 command.traceId());
-        if (serviceProjectRepository.hasSkuReferences(serviceProject.id())) {
-            auditFailure(
-                    SERVICE_DELETE,
-                    serviceProject.id().toString(),
-                    command.operatorId(),
-                    command.clientIp(),
-                    command.traceId(),
-                    Map.of(
-                            "serviceCode", serviceProject.serviceCode(),
-                            "previousStatus", serviceProject.status().name(),
-                            "reason", command.reason()),
-                    ProductErrorCode.SERVICE_IN_USE);
-            throw new BusinessException(ProductErrorCode.SERVICE_IN_USE);
-        }
         ServiceStatus previousStatus = serviceProject.status();
         serviceProject.softDelete();
         try {
@@ -277,6 +261,59 @@ public class ServiceManagementService {
                         "previousStatus", previousStatus.name(),
                         "reason", command.reason()));
         log.info("service_deleted operator_id={} service_id={} service_code={}",
+                command.operatorId(), serviceProject.id(), serviceProject.serviceCode());
+    }
+
+    @Transactional
+    public ServiceItem restore(RestoreServiceCommand command) {
+        ServiceProject serviceProject = serviceProjectRepository.findByIdIncludingDeleted(command.serviceId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.SERVICE_NOT_FOUND));
+        verifyVersion(serviceProject, command.version(), SERVICE_RESTORE,
+                command.operatorId(), command.clientIp(), command.traceId());
+        serviceProject.restore();
+        try {
+            serviceProjectRepository.save(serviceProject);
+        } catch (ObjectOptimisticLockingFailureException exception) {
+            throw optimisticConflict(serviceProject, SERVICE_RESTORE,
+                    command.operatorId(), command.clientIp(), command.traceId());
+        }
+        recordSuccess(SERVICE_RESTORE, serviceProject.id().toString(), command.operatorId(),
+                command.clientIp(), command.traceId(), Map.of(
+                        "serviceCode", serviceProject.serviceCode(),
+                        "currentStatus", serviceProject.status().name(),
+                        "reason", command.reason()));
+        log.info("service_restored operator_id={} service_id={} service_code={}",
+                command.operatorId(), serviceProject.id(), serviceProject.serviceCode());
+        return ServiceItem.from(serviceProject);
+    }
+
+    @Transactional
+    public void purge(PurgeServiceCommand command) {
+        ServiceProject serviceProject = serviceProjectRepository.findByIdIncludingDeleted(command.serviceId())
+                .orElseThrow(() -> new BusinessException(ProductErrorCode.SERVICE_NOT_FOUND));
+        verifyVersion(serviceProject, command.version(), SERVICE_PURGE,
+                command.operatorId(), command.clientIp(), command.traceId());
+        if (serviceProjectRepository.hasSkuReferences(serviceProject.id())) {
+            auditFailure(SERVICE_PURGE, serviceProject.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "serviceCode", serviceProject.serviceCode(),
+                            "reason", command.reason()), ProductErrorCode.SERVICE_IN_USE);
+            throw new BusinessException(ProductErrorCode.SERVICE_IN_USE);
+        }
+        try {
+            serviceProjectRepository.deletePermanently(serviceProject);
+        } catch (DataIntegrityViolationException exception) {
+            auditFailure(SERVICE_PURGE, serviceProject.id().toString(), command.operatorId(),
+                    command.clientIp(), command.traceId(), Map.of(
+                            "serviceCode", serviceProject.serviceCode(),
+                            "reason", command.reason()), ProductErrorCode.SERVICE_IN_USE);
+            throw new BusinessException(ProductErrorCode.SERVICE_IN_USE);
+        }
+        recordSuccess(SERVICE_PURGE, serviceProject.id().toString(), command.operatorId(),
+                command.clientIp(), command.traceId(), Map.of(
+                        "serviceCode", serviceProject.serviceCode(),
+                        "reason", command.reason()));
+        log.info("service_purged operator_id={} service_id={} service_code={}",
                 command.operatorId(), serviceProject.id(), serviceProject.serviceCode());
     }
 
@@ -337,8 +374,8 @@ public class ServiceManagementService {
             String clientIp,
             String traceId,
             Map<String, String> details) {
-        operationAuditWriter.recordSuccess(auditCommand(
-                operation, targetId, operatorId, clientIp, traceId, details));
+        operationAudit.recordSuccess(
+                TARGET_TYPE, operation, targetId, operatorId, clientIp, traceId, details);
     }
 
     private void auditFailure(
@@ -349,29 +386,8 @@ public class ServiceManagementService {
             String traceId,
             Map<String, String> details,
             ProductErrorCode errorCode) {
-        Map<String, String> controlled = new LinkedHashMap<>(details);
-        controlled.put("errorCode", errorCode.code());
-        operationAuditWriter.recordFailureSafely(auditCommand(
-                operation, targetId, operatorId, clientIp, traceId, controlled));
-    }
-
-    private OperationAuditCommand auditCommand(
-            String operation,
-            String targetId,
-            Long operatorId,
-            String clientIp,
-            String traceId,
-            Map<String, String> details) {
-        return new OperationAuditCommand(
-                operatorId,
-                OPERATOR_TYPE,
-                MODULE,
-                operation,
-                TARGET_TYPE,
-                targetId,
-                details,
-                clientIp,
-                traceId);
+        operationAudit.recordFailure(
+                TARGET_TYPE, operation, targetId, operatorId, clientIp, traceId, details, errorCode);
     }
 
     private static String changedFields(

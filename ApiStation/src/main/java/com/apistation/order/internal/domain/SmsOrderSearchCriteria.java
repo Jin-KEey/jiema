@@ -11,5 +11,7 @@ public record SmsOrderSearchCriteria(
         String orderNo,
         String keyword,
         LocalDateTime createdFrom,
-        LocalDateTime createdTo) {
+        LocalDateTime createdTo,
+        LocalDateTime visibleCreatedAfter,
+        LocalDateTime visibleExpiresAfter) {
 }

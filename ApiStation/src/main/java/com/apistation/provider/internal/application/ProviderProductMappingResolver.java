@@ -32,6 +32,7 @@ public class ProviderProductMappingResolver {
         return new ProviderMappingSnapshot(
                 mapping.id(),
                 mapping.externalProductCode(),
+                mapping.externalProductUid(),
                 mapping.providerCost(),
                 mapping.currency());
     }

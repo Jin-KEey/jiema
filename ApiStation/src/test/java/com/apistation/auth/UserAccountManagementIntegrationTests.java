@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -182,6 +183,111 @@ class UserAccountManagementIntegrationTests {
         changeStatus(adminSession, csrfToken, targetUserId, "LOCKED", "人工锁定不允许")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
+    }
+
+    @Test
+    void adminCanViewAllUsersAndManageOrdinaryUsers() throws Exception {
+        long managementAdminId = register("management_admin");
+        grantAdminRole("management_admin");
+        MockHttpSession adminSession = loginSession("management_admin", CURRENT_PASSWORD);
+        String csrfToken = csrfToken(adminSession);
+
+        MvcResult created = mockMvc.perform(post("/admin-api/users")
+                        .session(adminSession)
+                        .header("X-CSRF-TOKEN", csrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "username": "managed_customer",
+                                  "password": "ManagedTemp123!",
+                                  "nickname": "初始昵称",
+                                  "reason": "客服创建测试账号"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.username").value("managed_customer"))
+                .andExpect(jsonPath("$.data.roles[0]").value("USER"))
+                .andExpect(content().string(not(containsString("ManagedTemp123!"))))
+                .andReturn();
+        Number userId = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+
+        mockMvc.perform(get("/admin-api/users")
+                        .session(adminSession)
+                        .queryParam("keyword", "managed_customer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(userId.longValue()));
+        mockMvc.perform(get("/admin-api/users")
+                        .session(adminSession)
+                        .queryParam("keyword", "management_admin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(managementAdminId))
+                .andExpect(jsonPath("$.data.items[0].roles", hasItem("ADMIN")));
+        mockMvc.perform(get("/admin-api/users/{userId}", managementAdminId)
+                        .session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("management_admin"))
+                .andExpect(jsonPath("$.data.roles", hasItem("ADMIN")));
+
+        MockHttpSession customerSession = loginSession("managed_customer", "ManagedTemp123!");
+        MvcResult detail = mockMvc.perform(get("/admin-api/users/{userId}", userId.longValue())
+                        .session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lastLoginAt").isNotEmpty())
+                .andReturn();
+        Number detailVersion = JsonPath.read(detail.getResponse().getContentAsString(), "$.data.version");
+
+        MvcResult updated = mockMvc.perform(put("/admin-api/users/{userId}/profile", userId.longValue())
+                        .session(adminSession)
+                        .header("X-CSRF-TOKEN", csrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "nickname": "客户一号",
+                                  "version": %d,
+                                  "reason": "修正客户展示名称"
+                                }
+                                """.formatted(detailVersion.longValue())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nickname").value("客户一号"))
+                .andReturn();
+        Number updatedVersion = JsonPath.read(updated.getResponse().getContentAsString(), "$.data.version");
+
+        mockMvc.perform(post("/admin-api/users/{userId}/password-reset", userId.longValue())
+                        .session(adminSession)
+                        .header("X-CSRF-TOKEN", csrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "newPassword": "ManagedReset456!",
+                                  "version": %d,
+                                  "reason": "客户确认遗忘密码"
+                                }
+                                """.formatted(updatedVersion.longValue())))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("ManagedReset456!"))));
+
+        mockMvc.perform(get("/api/auth/me").session(customerSession))
+                .andExpect(status().isUnauthorized());
+        login("managed_customer", "ManagedTemp123!")
+                .andExpect(status().isUnauthorized());
+        login("managed_customer", "ManagedReset456!")
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/admin-api/users/{userId}/login-audits", userId.longValue())
+                        .session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.items[0].result").value("SUCCESS"));
+
+        Integer auditCount = jdbcTemplate.queryForObject("""
+                select count(*) from sys_operation_log
+                where target_type = 'USER'
+                  and target_id = ?
+                  and operation in ('USER_CREATE', 'USER_PROFILE_UPDATE', 'USER_PASSWORD_RESET')
+                """, Integer.class, userId.toString());
+        assertEquals(3, auditCount);
     }
 
     private long register(String username) throws Exception {

@@ -1,14 +1,17 @@
 package com.apistation.order.internal.application;
 
 import com.apistation.common.api.error.BusinessException;
+import com.apistation.common.api.visibility.CustomerDataVisibilityPolicy;
 import com.apistation.order.api.OrderErrorCode;
 import com.apistation.order.internal.domain.SmsOrder;
 import com.apistation.order.internal.domain.SmsOrderRepository;
 import com.apistation.order.internal.domain.SmsOrderSearchCriteria;
 import com.apistation.order.internal.domain.SmsOrderSearchResult;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
@@ -16,9 +19,16 @@ import java.util.Locale;
 public class OrderQueryService {
 
     private final SmsOrderRepository orderRepository;
+    private final Clock clock;
 
+    @Autowired
     public OrderQueryService(SmsOrderRepository orderRepository) {
+        this(orderRepository, Clock.systemDefaultZone());
+    }
+
+    public OrderQueryService(SmsOrderRepository orderRepository, Clock clock) {
         this.orderRepository = orderRepository;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -29,6 +39,10 @@ public class OrderQueryService {
         String normalizedOrderNo = normalizeDetailOrderNo(orderNo);
         SmsOrder order = orderRepository.findByOrderNoAndUserId(normalizedOrderNo, userId)
                 .orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
+        if (!CustomerDataVisibilityPolicy.isSmsProductVisible(
+                order.messageReceivedAt(), order.expiresAt(), LocalDateTime.now(clock))) {
+            throw new BusinessException(OrderErrorCode.ORDER_NOT_FOUND);
+        }
         return OrderView.from(order);
     }
 
@@ -37,7 +51,7 @@ public class OrderQueryService {
         if (userId == null || userId <= 0 || query == null) {
             throw new BusinessException(OrderErrorCode.INVALID_QUERY);
         }
-        return search(new OrderQuery(
+        NormalizedQuery normalized = normalize(new OrderQuery(
                 userId,
                 query.productSkuId(),
                 query.status(),
@@ -47,6 +61,7 @@ public class OrderQueryService {
                 query.createdTo(),
                 query.page(),
                 query.size()));
+        return search(normalized, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +75,13 @@ public class OrderQueryService {
     @Transactional(readOnly = true)
     public OrderPage search(OrderQuery query) {
         NormalizedQuery normalized = normalize(query);
+        return search(normalized, null, null);
+    }
+
+    private OrderPage search(
+            NormalizedQuery normalized,
+            LocalDateTime visibleCreatedAfter,
+            LocalDateTime visibleExpiresAfter) {
         SmsOrderSearchResult result = orderRepository.search(
                 new SmsOrderSearchCriteria(
                         normalized.userId(),
@@ -68,7 +90,9 @@ public class OrderQueryService {
                         normalized.orderNo(),
                         normalized.keyword(),
                         normalized.createdFrom(),
-                        normalized.createdTo()),
+                        normalized.createdTo(),
+                        visibleCreatedAfter,
+                        visibleExpiresAfter),
                 normalized.page(),
                 normalized.size());
         return new OrderPage(

@@ -62,7 +62,7 @@ function Test-ApiStationMigrationSequence {
         $versions.Add([int]$Matches.version)
     }
     $actual = @($versions | Sort-Object)
-    $expected = @(1..11)
+    $expected = @(1..18)
     if ($actual.Count -ne $expected.Count) {
         return $false
     }
@@ -157,7 +157,7 @@ function Get-ApiStationSourceChecks {
     $checks.Add((New-ApiStationAcceptanceCheck 'HEALTH_METRICS_ALERTING_CONFIGURATION' $healthAndObservability))
 
     $migrationDirectory = Join-Path $ProjectDirectory 'src\main\resources\db\migration'
-    $checks.Add((New-ApiStationAcceptanceCheck 'FLYWAY_V1_V11_SEQUENCE' `
+    $checks.Add((New-ApiStationAcceptanceCheck 'FLYWAY_V1_V18_SEQUENCE' `
         (Test-ApiStationMigrationSequence $migrationDirectory)))
 
     $functionalTests = @(
@@ -266,7 +266,7 @@ function Get-ApiStationJarEvidence {
             'BOOT-INF/classes/application.yml',
             'BOOT-INF/classes/application-prod.yml'
         )
-    foreach ($version in 1..11) {
+        foreach ($version in 1..18) {
             $prefix = "BOOT-INF/classes/db/migration/V${version}__"
             if (-not ($entries | Where-Object { $_.StartsWith($prefix, [System.StringComparison]::Ordinal) })) {
                 return $null

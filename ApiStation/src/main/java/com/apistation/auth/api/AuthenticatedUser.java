@@ -8,7 +8,8 @@ public record AuthenticatedUser(
         Long id,
         String username,
         String nickname,
-        Set<String> roles) implements Serializable {
+        Set<String> roles,
+        long authVersion) implements Serializable {
 
     public AuthenticatedUser {
         Objects.requireNonNull(id, "id must not be null");

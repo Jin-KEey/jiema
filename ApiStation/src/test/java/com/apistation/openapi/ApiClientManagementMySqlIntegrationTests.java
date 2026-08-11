@@ -97,7 +97,7 @@ class ApiClientManagementMySqlIntegrationTests {
         String originalCiphertext = stored("secret_ciphertext", clientId);
         String keyVersion = stored("secret_key_version", clientId);
 
-            assertEquals(10, jdbcTemplate.queryForObject(
+            assertEquals(18, jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = 1",
                 Integer.class));
         assertTrue(originalCiphertext.startsWith("v1:"));

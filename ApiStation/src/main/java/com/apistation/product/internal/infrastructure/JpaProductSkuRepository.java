@@ -19,5 +19,7 @@ interface JpaProductSkuRepository
 
     Optional<ProductSku> findByIdAndDeletedFalse(Long id);
 
+    Optional<ProductSku> findByIdAndDeletedTrue(Long id);
+
     Optional<ProductSku> findBySkuCodeAndDeletedFalse(String skuCode);
 }

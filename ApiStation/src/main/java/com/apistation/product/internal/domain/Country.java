@@ -114,6 +114,15 @@ public class Country {
         status = CountryStatus.INACTIVE;
     }
 
+    /**
+     * Restores this record from the recycle bin. Restored records remain
+     * inactive until an administrator explicitly enables them again.
+     */
+    public void restore() {
+        deleted = false;
+        status = CountryStatus.INACTIVE;
+    }
+
     @PrePersist
     void onCreate() {
         LocalDateTime now = LocalDateTime.now();

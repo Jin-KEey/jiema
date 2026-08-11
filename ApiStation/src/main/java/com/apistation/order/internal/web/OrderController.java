@@ -76,7 +76,8 @@ public class OrderController {
                 request.skuId(),
                 request.idempotencyKey(),
                 httpRequest.getRemoteAddr(),
-                MDC.get("requestId")));
+                MDC.get("requestId"),
+                request.receptionKeyword()));
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(ApiResponse.success(result.order()));
     }

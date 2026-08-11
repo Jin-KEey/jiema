@@ -15,5 +15,7 @@ interface JpaServiceProjectRepository
 
     Optional<ServiceProject> findByIdAndDeletedFalse(Long id);
 
+    Optional<ServiceProject> findByIdAndDeletedTrue(Long id);
+
     List<ServiceProject> findAllByStatusAndDeletedFalseOrderBySortNoAscIdAsc(ServiceStatus status);
 }

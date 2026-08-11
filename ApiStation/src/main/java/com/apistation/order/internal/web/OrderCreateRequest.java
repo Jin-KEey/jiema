@@ -7,5 +7,6 @@ import jakarta.validation.constraints.Size;
 
 public record OrderCreateRequest(
         @NotNull @Positive Long skuId,
-        @NotBlank @Size(max = 128) String idempotencyKey) {
+        @NotBlank @Size(max = 128) String idempotencyKey,
+        @Size(max = 128) String receptionKeyword) {
 }

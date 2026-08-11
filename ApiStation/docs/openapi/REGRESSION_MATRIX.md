@@ -11,7 +11,7 @@
 | IP/CIDR 规范化、远端地址信任边界和拒绝来源不占 nonce | `ApiClientIpWhitelistTests`、`OpenApiSignatureIntegrationTests` |
 | 商品公开字段、组合筛选、稳定分页、不可售隐藏和零副作用 | `OpenApiProductQueryIntegrationTests` |
 | 下单签名、用户级业务幂等、跨客户端/并发重放、错误码和单次冻结 | `OpenApiOrderCreationIntegrationTests` |
-| 本人订单、跨用户隔离、短信稳定分页、密钥版本和事务外解密 | `OpenApiOrderQueryIntegrationTests` |
+| 本人订单、跨用户隔离、严格 20 分钟/自然有效期边界、短信稳定分页、密钥版本和事务外解密 | `OpenApiOrderQueryIntegrationTests` |
 | 取消资源幂等、全状态矩阵、余额、取消/完成竞争和单次资金消费 | `OpenApiCancellationBalanceIntegrationTests` |
 | 认证后限流、429 消费 nonce、503 失败关闭、调用日志脱敏和故障隔离 | `OpenApiTrafficControlIntegrationTests` |
 | 验签后的 400/405/415 统一错误码和 nonce 消费 | `OpenApiSignatureIntegrationTests` |
@@ -50,6 +50,7 @@
 - 相同客户端相同 nonce 在顺序或并发场景接受超过一次。
 - 同一用户相同业务幂等键生成多个订单、状态历史或冻结流水。
 - 他人订单、短信、余额或客户端可被读取/修改，或错误响应泄露资源是否存在。
+- 已到 20 分钟或自然有效期边界的客户订单/短信仍可读取，或过期检查后仍继续解密消息。
 - 429 未消费 nonce、Redis 故障绕过限流，或日志故障回滚业务事实。
 - 响应/OpenAPI 暴露内部 ID、版本、Secret、密文、摘要、号码或供应商字段。
 - 真实门禁结束后残留测试数据/Redis 键，或任何保护密钥复用数据库密码。

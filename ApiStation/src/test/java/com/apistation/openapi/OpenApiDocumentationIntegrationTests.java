@@ -106,7 +106,8 @@ class OpenApiDocumentationIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
         JsonNode schemas = objectMapper.readTree(json).path("components").path("schemas");
 
-        assertProperties(schemas, "OpenApiOrderCreateRequest", Set.of("skuCode", "idempotencyKey"));
+        assertProperties(schemas, "OpenApiOrderCreateRequest", Set.of(
+                "skuCode", "idempotencyKey", "receptionKeyword"));
         assertProperties(schemas, "OpenApiOrderCancelRequest", Set.of("reason"));
         assertProperties(schemas, "ProductResponse", Set.of(
                 "skuCode", "countryCode", "countryName", "serviceCode", "serviceName",

@@ -7,6 +7,7 @@ import com.apistation.product.api.ProductErrorCode;
 import com.apistation.product.api.CountryStatus;
 import com.apistation.product.internal.application.CountryManagementService;
 import com.apistation.product.internal.application.CreateCountryCommand;
+import com.apistation.product.internal.application.ProductOperationAudit;
 import com.apistation.product.internal.application.UpdateCountryCommand;
 import com.apistation.product.internal.domain.Country;
 import com.apistation.product.internal.domain.CountryRepository;
@@ -44,7 +45,8 @@ class CountryManagementServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new CountryManagementService(countryRepository, operationAuditWriter);
+        service = new CountryManagementService(
+                countryRepository, new ProductOperationAudit(operationAuditWriter));
     }
 
     @Test

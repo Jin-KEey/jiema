@@ -1,12 +1,15 @@
 package com.apistation.provider.internal.domain;
 
+import com.apistation.provider.api.SmsProductMode;
+
 import java.util.Objects;
 
 public record ProviderReleaseCandidate(
         long numberId,
         String orderNo,
         String externalAllocationId,
-        String providerCode) {
+        String providerCode,
+        SmsProductMode productType) {
 
     public ProviderReleaseCandidate {
         if (numberId <= 0) {
@@ -15,6 +18,13 @@ public record ProviderReleaseCandidate(
         orderNo = requireText(orderNo, "orderNo");
         externalAllocationId = requireText(externalAllocationId, "externalAllocationId");
         providerCode = requireText(providerCode, "providerCode");
+        productType = Objects.requireNonNull(productType, "productType must not be null");
+    }
+
+    public ProviderReleaseCandidate(
+            long numberId, String orderNo, String externalAllocationId, String providerCode) {
+        this(numberId, orderNo, externalAllocationId, providerCode,
+                SmsProductMode.VERIFICATION_CODE);
     }
 
     @Override

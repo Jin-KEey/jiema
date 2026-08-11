@@ -1,0 +1,11 @@
+target/
+src/test/
+.git/
+.idea/
+*.iml
+*.log
+ops/
+docs/
+README.md
+ARCHITECTURE.md
+ApiStation.sql

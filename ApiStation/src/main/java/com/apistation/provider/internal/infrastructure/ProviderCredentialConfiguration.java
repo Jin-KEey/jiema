@@ -1,7 +1,6 @@
 package com.apistation.provider.internal.infrastructure;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,12 +14,6 @@ import org.springframework.context.annotation.Profile;
         havingValue = "true")
 @EnableConfigurationProperties(ProviderCredentialProperties.class)
 class ProviderCredentialConfiguration {
-
-    @Bean
-    @ConditionalOnMissingBean(ProviderSecretResolver.class)
-    ProviderSecretResolver providerSecretResolver() {
-        return new SystemEnvironmentProviderSecretResolver();
-    }
 
     @Bean
     ProviderCredentialVault providerCredentialVault(

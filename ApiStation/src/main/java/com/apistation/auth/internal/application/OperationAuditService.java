@@ -32,17 +32,27 @@ public class OperationAuditService implements OperationAuditWriter {
     private static final Map<String, Set<String>> ALLOWED_DETAILS_BY_OPERATION = Map.ofEntries(
             Map.entry(USER_STATUS_CHANGE, Set.of(
                     "previousStatus", "currentStatus", "requestedStatus", "reason", "errorCode")),
+            Map.entry(AdminUserManagementService.USER_CREATE, Set.of(
+                    "username", "nickname", "currentStatus", "reason", "errorCode")),
+            Map.entry(AdminUserManagementService.USER_PROFILE_UPDATE, Set.of(
+                    "username", "nickname", "changedFields", "reason", "errorCode")),
+            Map.entry(AdminUserManagementService.USER_PASSWORD_RESET, Set.of(
+                    "username", "reason", "errorCode")),
             Map.entry("COUNTRY_CREATE", Set.of("countryCode", "nameCn", "currentStatus", "errorCode")),
             Map.entry("COUNTRY_UPDATE", Set.of("countryCode", "nameCn", "changedFields", "reason", "errorCode")),
             Map.entry("COUNTRY_STATUS_CHANGE", Set.of(
                     "countryCode", "previousStatus", "currentStatus", "requestedStatus", "reason", "errorCode")),
             Map.entry("COUNTRY_DELETE", Set.of("countryCode", "previousStatus", "reason", "errorCode")),
+            Map.entry("COUNTRY_RESTORE", Set.of("countryCode", "currentStatus", "reason", "errorCode")),
+            Map.entry("COUNTRY_PURGE", Set.of("countryCode", "reason", "errorCode")),
             Map.entry("SERVICE_CREATE", Set.of("serviceCode", "serviceName", "currentStatus", "errorCode")),
             Map.entry("SERVICE_UPDATE", Set.of(
                     "serviceCode", "serviceName", "changedFields", "reason", "errorCode")),
             Map.entry("SERVICE_STATUS_CHANGE", Set.of(
                     "serviceCode", "previousStatus", "currentStatus", "requestedStatus", "reason", "errorCode")),
             Map.entry("SERVICE_DELETE", Set.of("serviceCode", "previousStatus", "reason", "errorCode")),
+            Map.entry("SERVICE_RESTORE", Set.of("serviceCode", "currentStatus", "reason", "errorCode")),
+            Map.entry("SERVICE_PURGE", Set.of("serviceCode", "reason", "errorCode")),
             Map.entry("SKU_CREATE", Set.of(
                     "skuCode", "countryId", "serviceId", "operatorCode", "salePrice", "currency",
                     "currentStatus", "errorCode")),
@@ -50,12 +60,20 @@ public class OperationAuditService implements OperationAuditWriter {
                     "skuCode", "changedFields", "salePrice", "currency", "reason", "errorCode")),
             Map.entry("SKU_STATUS_CHANGE", Set.of(
                     "skuCode", "previousStatus", "currentStatus", "requestedStatus", "reason", "errorCode")),
-            Map.entry("SKU_DELETE", Set.of("skuCode", "previousStatus", "reason", "errorCode")),
+            Map.entry("SKU_DELETE", Set.of(
+                    "skuCode", "previousStatus", "deactivatedProviderMappings",
+                    "deactivatedRouteRules", "reason", "errorCode")),
+            Map.entry("SKU_RESTORE", Set.of("skuCode", "currentStatus", "reason", "errorCode")),
+            Map.entry("SKU_PURGE", Set.of(
+                    "skuCode", "deletedProviderMappings", "deletedRouteRules", "reason", "errorCode")),
             Map.entry("WALLET_ACCOUNT_CREATE", Set.of(
                     "userId", "currency", "currentStatus", "errorCode")),
             Map.entry("WALLET_ACCOUNT_STATUS_CHANGE", Set.of(
                     "userId", "currency", "previousStatus", "currentStatus", "requestedStatus",
                     "reason", "errorCode")),
+            Map.entry("WALLET_BALANCE_ADJUST", Set.of(
+                    "userId", "currency", "operation", "amount", "previousAvailable",
+                    "currentAvailable", "reason", "errorCode")),
             Map.entry("API_CLIENT_CREATE", Set.of(
                     "clientId", "clientName", "currentStatus", "rateLimitPerMinute",
                     "expiresAt", "errorCode")),
@@ -69,6 +87,9 @@ public class OperationAuditService implements OperationAuditWriter {
                     "clientId", "clientName", "currentStatus", "rateLimitPerMinute",
                     "expiresAt", "previousEntryCount", "currentEntryCount",
                     "entryCount", "reason", "errorCode")),
+            Map.entry("ADMIN_API_CLIENT_DISABLE", Set.of(
+                    "ownerUserId", "clientName", "previousStatus", "currentStatus",
+                    "reason", "errorCode")),
             Map.entry("RISK_RATE_LIMIT_RULE_CREATE", Set.of(
                     "ruleCode", "scope", "httpMethod", "pathPattern", "limit",
                     "windowSeconds", "priority", "currentStatus", "errorCode")),
@@ -96,7 +117,12 @@ public class OperationAuditService implements OperationAuditWriter {
                     "eventNo", "previousStatus", "currentStatus", "requestedStatus",
                     "remark", "errorCode")),
             Map.entry("PROVIDER_RECONCILIATION_READ", Set.of(
-                    "providerCode", "language", "page", "localLimit", "errorCode")));
+                    "providerCode", "language", "page", "localLimit", "errorCode")),
+            Map.entry("IDENTITY_IMPORT", Set.of("imported", "skipped", "invalid", "errorCode")),
+            Map.entry("IDENTITY_INVENTORY_CREATE", Set.of("source", "errorCode")),
+            Map.entry("IDENTITY_INVENTORY_DELETE", Set.of("reason", "errorCode")),
+            Map.entry("IDENTITY_PRICE_UPDATE", Set.of("price", "reason", "errorCode")),
+            Map.entry("IDENTITY_PURCHASE", Set.of("price", "currency", "errorCode")));
     private static final Pattern SENSITIVE_ASSIGNMENT = Pattern.compile(
             "(?i)\\b(password|passwd|pwd|token|secret|authorization|api[_-]?key)\\s*[:=]\\s*(\\\"[^\\\"]*\\\"|'[^']*'|bearer\\s+[^\\s,;]+|[^\\s,;]+)");
 

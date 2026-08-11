@@ -15,6 +15,7 @@ import com.apistation.provider.api.SmsProviderException;
 import com.apistation.provider.api.SmsProviderFailureType;
 import com.apistation.provider.api.SmsProviderMessage;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.apistation.provider.api.SmsProductMode;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -33,6 +34,7 @@ final class LubanSmsProvider implements SmsProvider {
     private static final SmsProviderCapabilities CAPABILITIES =
             new SmsProviderCapabilities(true, false, true);
     private static final int MAX_OBSERVED_MESSAGES = 10_000;
+    private static final String KEYWORD_ALLOCATION_PREFIX = "KEYWORD:";
 
     private final LubanApiClient client;
     private final LubanProviderProperties properties;
@@ -71,6 +73,9 @@ final class LubanSmsProvider implements SmsProvider {
         if (!properties.currency().equals(request.currency())) {
             throw failure(SmsProviderFailureType.INVALID_REQUEST);
         }
+        if (request.productType() == SmsProductMode.GENERAL_SMS) {
+            return acquireKeywordNumber(request);
+        }
         JsonNode root = client.getNumber(request.externalProductCode());
         requireSuccess(root, true);
         Instant allocatedAt = clock.instant();
@@ -100,6 +105,13 @@ final class LubanSmsProvider implements SmsProvider {
     public SmsCancellationResult cancelAllocation(SmsCancellationRequest request)
             throws SmsProviderException {
         Objects.requireNonNull(request, "request must not be null");
+        if (request.productType() == SmsProductMode.GENERAL_SMS) {
+            JsonNode root = client.delKeywordNumber(keywordPhone(request.externalAllocationId()));
+            requireSuccess(root, true);
+            return new SmsCancellationResult(
+                    providerCode(), request.externalAllocationId(),
+                    SmsCancellationStatus.CANCELLED, clock.instant());
+        }
         JsonNode root = client.setStatusRejected(request.externalAllocationId());
         requireSuccess(root, true);
         String message = textual(root.get("msg"), 64);
@@ -116,6 +128,9 @@ final class LubanSmsProvider implements SmsProvider {
     @Override
     public SmsMessageBatch pullMessages(SmsMessageQuery query) throws SmsProviderException {
         Objects.requireNonNull(query, "query must not be null");
+        if (query.productType() == SmsProductMode.GENERAL_SMS) {
+            return pullKeywordMessages(query);
+        }
         Instant pulledAt = clock.instant();
         JsonNode root = client.getSms(query.externalAllocationId());
         int code = responseCode(root);
@@ -154,6 +169,69 @@ final class LubanSmsProvider implements SmsProvider {
             throw failure(SmsProviderFailureType.INVALID_RESPONSE);
         }
         return batch(query.externalAllocationId(), List.of(providerMessage), pulledAt);
+    }
+
+    private SmsNumberAllocation acquireKeywordNumber(SmsNumberAcquisitionRequest request)
+            throws SmsProviderException {
+        JsonNode root = client.getKeywordNumber(null);
+        requireSuccess(root, true);
+        String phone = textual(root.get("phone"), 21);
+        Instant allocatedAt = clock.instant();
+        try {
+            return new SmsNumberAllocation(
+                    providerCode(), KEYWORD_ALLOCATION_PREFIX + phone, phone,
+                    request.countryCode(), request.quotedCost(), properties.currency(),
+                    allocatedAt, allocatedAt.plus(properties.allocationTtl()));
+        } catch (IllegalArgumentException exception) {
+            throw failure(SmsProviderFailureType.OUTCOME_UNKNOWN);
+        }
+    }
+
+    private SmsMessageBatch pullKeywordMessages(SmsMessageQuery query)
+            throws SmsProviderException {
+        Instant pulledAt = clock.instant();
+        JsonNode root = client.getKeywordSms(
+                keywordPhone(query.externalAllocationId()), query.receptionKeyword());
+        int code = responseCode(root);
+        String message = optionalText(root == null ? null : root.get("msg"), 4096);
+        if (code == 400 && message != null && message.contains("尚未收到短信")) {
+            return batch(query.externalAllocationId(), List.of(), pulledAt);
+        }
+        if (code != 0) {
+            if (isAuthenticationFailure(root)) {
+                throw failure(SmsProviderFailureType.AUTHENTICATION_FAILED);
+            }
+            throw failure(SmsProviderFailureType.INVALID_RESPONSE);
+        }
+        if (message == null) {
+            throw failure(SmsProviderFailureType.INVALID_RESPONSE);
+        }
+        Instant receivedAt = firstMessageObservedAt.computeIfAbsent(
+                query.externalAllocationId(), ignored -> pulledAt);
+        if (query.receivedAfter() != null && !receivedAt.isAfter(query.receivedAfter())) {
+            return batch(query.externalAllocationId(), List.of(), pulledAt);
+        }
+        try {
+            SmsProviderMessage providerMessage = new SmsProviderMessage(
+                    providerCode(), query.externalAllocationId(),
+                    stableMessageId(query.externalAllocationId(), message), message, receivedAt);
+            return batch(query.externalAllocationId(), List.of(providerMessage), pulledAt);
+        } catch (IllegalArgumentException exception) {
+            throw failure(SmsProviderFailureType.INVALID_RESPONSE);
+        }
+    }
+
+    private static String keywordPhone(String externalAllocationId)
+            throws SmsProviderException {
+        if (externalAllocationId == null
+                || !externalAllocationId.startsWith(KEYWORD_ALLOCATION_PREFIX)) {
+            throw invalidResponse();
+        }
+        String phone = externalAllocationId.substring(KEYWORD_ALLOCATION_PREFIX.length());
+        if (!phone.matches("\\+?[0-9]{4,20}")) {
+            throw invalidResponse();
+        }
+        return phone;
     }
 
     private SmsMessageBatch batch(
@@ -207,6 +285,23 @@ final class LubanSmsProvider implements SmsProvider {
         String value = node.textValue().strip();
         if (value.isEmpty() || value.length() > maxLength
                 || value.codePoints().anyMatch(LubanSmsProvider::unsafeCharacter)) {
+            throw invalidResponse();
+        }
+        return value;
+    }
+
+    private static String optionalText(JsonNode node, int maxLength)
+            throws SmsProviderException {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (!node.isTextual()) {
+            throw invalidResponse();
+        }
+        String value = node.textValue();
+        if (value.isBlank() || value.length() > maxLength
+                || value.codePoints().anyMatch(codePoint ->
+                Character.getType(codePoint) == Character.FORMAT)) {
             throw invalidResponse();
         }
         return value;

@@ -42,6 +42,14 @@ public class UserStatusService {
                     AuthErrorCode.USER_NOT_FOUND);
             throw new BusinessException(AuthErrorCode.USER_NOT_FOUND);
         }
+        if (user.userType() != User.UserType.NORMAL
+                || userRepository.findActiveRoleCodes(user.id()).contains("ADMIN")) {
+            operationAuditService.recordUserStatusChangeFailure(
+                    command,
+                    user.status().name(),
+                    AuthErrorCode.USER_NOT_MANAGEABLE);
+            throw new BusinessException(AuthErrorCode.USER_NOT_MANAGEABLE);
+        }
         User.UserStatus targetStatus = User.UserStatus.valueOf(command.targetStatus().name());
         User.UserStatus previousStatus = user.status();
         if (previousStatus == targetStatus) {

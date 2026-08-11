@@ -28,6 +28,7 @@ class ModuleArchitectureTests {
             new ModuleDefinition("message", "短信"),
             new ModuleDefinition("openapi", "开放接口"),
             new ModuleDefinition("risk", "风控"),
+            new ModuleDefinition("identity", "身份信息"),
             new ModuleDefinition("admin", "管理后台"),
             new ModuleDefinition("common", "公共基础")
     );

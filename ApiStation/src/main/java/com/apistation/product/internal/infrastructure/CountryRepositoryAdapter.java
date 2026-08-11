@@ -38,14 +38,35 @@ class CountryRepositoryAdapter implements CountryRepository {
     }
 
     @Override
+    public Optional<Country> findByIdIncludingDeleted(Long countryId) {
+        return jpaCountryRepository.findByIdAndDeletedTrue(countryId);
+    }
+
+    @Override
     public Country save(Country country) {
         return jpaCountryRepository.saveAndFlush(country);
     }
 
     @Override
+    public void deletePermanently(Country country) {
+        jpaCountryRepository.delete(country);
+        jpaCountryRepository.flush();
+    }
+
+    @Override
     public CountrySearchResult search(CountrySearchCriteria criteria, int page, int size) {
+        return search(criteria, page, size, false);
+    }
+
+    @Override
+    public CountrySearchResult searchDeleted(CountrySearchCriteria criteria, int page, int size) {
+        return search(criteria, page, size, true);
+    }
+
+    private CountrySearchResult search(
+            CountrySearchCriteria criteria, int page, int size, boolean deleted) {
         Specification<Country> specification = (root, query, builder) ->
-                builder.isFalse(root.get("deleted"));
+                deleted ? builder.isTrue(root.get("deleted")) : builder.isFalse(root.get("deleted"));
         if (criteria.status() != null) {
             specification = specification.and((root, query, builder) ->
                     builder.equal(root.get("status"), criteria.status()));

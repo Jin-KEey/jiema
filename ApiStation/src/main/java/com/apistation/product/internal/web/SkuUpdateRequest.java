@@ -1,5 +1,7 @@
 package com.apistation.product.internal.web;
 
+import com.apistation.product.api.ProductType;
+
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -44,5 +46,7 @@ record SkuUpdateRequest(
 
         @NotNull @PositiveOrZero Long version,
 
-        @NotBlank @Size(max = 255) String reason) {
+        @Size(max = 255) String reason,
+
+        ProductType productType) {
 }

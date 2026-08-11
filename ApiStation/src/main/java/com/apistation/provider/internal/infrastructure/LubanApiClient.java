@@ -61,7 +61,9 @@ final class LubanApiClient {
     JsonNode list(String country, String service, String language, int page) throws SmsProviderException {
         LinkedHashMap<String, String> parameters = new LinkedHashMap<>();
         parameters.put("country", requireParameter(country, "country", 64));
-        parameters.put("service", requireParameter(service, "service", 64));
+        if (service != null && !service.isBlank()) {
+            parameters.put("service", requireParameter(service, "service", 64));
+        }
         parameters.put("language", requireParameter(language, "language", 16));
         parameters.put("page", page(page));
         return execute(Endpoint.LIST, parameters);
@@ -82,6 +84,30 @@ final class LubanApiClient {
         parameters.put("request_id", requireParameter(requestId, "requestId", 128));
         parameters.put("status", "reject");
         return execute(Endpoint.SET_STATUS, parameters);
+    }
+
+    JsonNode getKeywordNumber(String phone) throws SmsProviderException {
+        if (phone == null || phone.isBlank()) {
+            return execute(Endpoint.GET_KEYWORD_NUMBER, Map.of());
+        }
+        return execute(Endpoint.GET_KEYWORD_NUMBER, Map.of(
+                "phone", requireParameter(phone, "phone", 21)));
+    }
+
+    JsonNode getKeywordSms(String phone, String keyword) throws SmsProviderException {
+        LinkedHashMap<String, String> parameters = new LinkedHashMap<>();
+        parameters.put("phone", requireParameter(phone, "phone", 21));
+        parameters.put("keyword", requireParameter(keyword, "keyword", 128));
+        return execute(Endpoint.GET_KEYWORD_SMS, parameters);
+    }
+
+    JsonNode delKeywordNumber(String phone) throws SmsProviderException {
+        return execute(Endpoint.DEL_KEYWORD_NUMBER, Map.of(
+                "phone", requireParameter(phone, "phone", 21)));
+    }
+
+    JsonNode keywordSmsHistory(int page) throws SmsProviderException {
+        return execute(Endpoint.KEYWORD_SMS_HISTORY, Map.of("page", page(page)));
     }
 
     JsonNode smsHistory(String language, int page) throws SmsProviderException {
@@ -275,7 +301,11 @@ final class LubanApiClient {
         GET_NUMBER("getNumber", true),
         GET_SMS("getSms", false),
         SET_STATUS("setStatus", true),
-        SMS_HISTORY("smsHistory", false);
+        SMS_HISTORY("smsHistory", false),
+        GET_KEYWORD_NUMBER("getKeywordNumber", true),
+        GET_KEYWORD_SMS("getKeywordSms", false),
+        DEL_KEYWORD_NUMBER("delKeywordNumber", true),
+        KEYWORD_SMS_HISTORY("keywordSmsHistory", false);
 
         private final String path;
         private final boolean sideEffect;

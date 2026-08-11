@@ -44,6 +44,24 @@ public class ServiceQueryService {
     }
 
     @Transactional(readOnly = true)
+    public ServicePage searchDeleted(ServiceQuery query) {
+        if (query.page() < 0 || query.size() < 1 || query.size() > 100) {
+            throw new BusinessException(ProductErrorCode.INVALID_SERVICE_QUERY);
+        }
+        String keyword = normalizeOptional(query.keyword());
+        ServiceProjectSearchResult result = serviceProjectRepository.searchDeleted(
+                new ServiceProjectSearchCriteria(keyword, query.status()),
+                query.page(),
+                query.size());
+        return new ServicePage(
+                result.items().stream().map(ServiceItem::from).toList(),
+                query.page(),
+                query.size(),
+                result.totalElements(),
+                result.totalPages());
+    }
+
+    @Transactional(readOnly = true)
     public List<ServiceListItem> findActive() {
         return serviceProjectRepository.findActive().stream().map(ServiceListItem::from).toList();
     }

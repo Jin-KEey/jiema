@@ -162,7 +162,7 @@ class OrderTimeoutMySqlIntegrationTests {
             assertEquals(new OrderTimeoutRunResult(1, 1, 0, 0), timeoutJob.runOnce(10, 10));
             assertEquals(new OrderTimeoutRunResult(0, 0, 0, 0), timeoutJob.runOnce(10, 10));
 
-            assertEquals(OrderStatus.EXPIRED, orderQueryService.getMine(userId, orderNo).status());
+            assertEquals(OrderStatus.EXPIRED, orderQueryService.get(orderNo).status());
             assertEquals(1L, jdbcTemplate.queryForObject(
                     "select version from sms_order where order_no = ?", Long.class, orderNo));
             assertEquals(1, jdbcTemplate.queryForObject(

@@ -43,17 +43,42 @@ public class ProviderReleaseJob {
         if (batchSize <= 0 || batchSize > 500) {
             throw new IllegalArgumentException("batchSize must be between 1 and 500");
         }
-        SmsProvider provider = providerRegistry.requireSingleProvider();
-        providerRegistration.requireActive(provider.providerCode());
-        if (!provider.capabilities().cancellationSupported()) {
-            return new ProviderReleaseRunResult(0, 0, 0, 0, 0, 0);
-        }
         try {
-            return execute(provider, batchSize);
+            ProviderReleaseRunResult total = emptyResult();
+            int remaining = batchSize;
+            for (SmsProvider provider : providerRegistry.providers()) {
+                providerRegistration.requireRegistered(provider.providerCode());
+                if (!provider.capabilities().cancellationSupported()) {
+                    continue;
+                }
+                ProviderReleaseRunResult current = execute(provider, remaining);
+                total = combine(total, current);
+                remaining -= current.scanned();
+                if (remaining <= 0) {
+                    break;
+                }
+            }
+            return total;
         } catch (RuntimeException exception) {
             operationalMetrics.recordJobItems("PROVIDER_RELEASE", "ERROR", 1);
             throw exception;
         }
+    }
+
+    private static ProviderReleaseRunResult emptyResult() {
+        return new ProviderReleaseRunResult(0, 0, 0, 0, 0, 0);
+    }
+
+    private static ProviderReleaseRunResult combine(
+            ProviderReleaseRunResult left,
+            ProviderReleaseRunResult right) {
+        return new ProviderReleaseRunResult(
+                left.scanned() + right.scanned(),
+                left.released() + right.released(),
+                left.outcomeUnknown() + right.outcomeUnknown(),
+                left.failed() + right.failed(),
+                left.skipped() + right.skipped(),
+                left.errors() + right.errors());
     }
 
     private ProviderReleaseRunResult execute(SmsProvider provider, int batchSize) {
@@ -74,7 +99,8 @@ public class ProviderReleaseJob {
                 var result = provider.cancelAllocation(new SmsCancellationRequest(
                         "RELEASE-" + candidate.numberId(),
                         candidate.orderNo(),
-                        candidate.externalAllocationId()));
+                        candidate.externalAllocationId(),
+                        candidate.productType()));
                 if (result.status() != SmsCancellationStatus.CANCELLED
                         && result.status() != SmsCancellationStatus.ALREADY_CLOSED) {
                     transaction.markOutcomeUnknown(candidate.numberId());

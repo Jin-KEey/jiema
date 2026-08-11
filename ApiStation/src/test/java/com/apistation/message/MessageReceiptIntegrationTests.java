@@ -2,9 +2,12 @@ package com.apistation.message;
 
 import com.apistation.common.api.error.BusinessException;
 import com.apistation.message.api.MessageErrorCode;
+import com.apistation.message.api.ProtectedSensitiveText;
 import com.apistation.message.api.ReceiveSmsCommand;
 import com.apistation.message.api.ReceiveSmsResult;
+import com.apistation.message.api.SensitiveTextProtector;
 import com.apistation.message.api.SmsMessageReceiver;
+import com.apistation.provider.internal.application.CustomerOrderReceptionQueryService;
 import com.apistation.wallet.api.WalletLedger;
 import com.apistation.wallet.api.WalletPostingCommand;
 import com.apistation.wallet.api.WalletTransactionType;
@@ -33,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,15 +61,21 @@ class MessageReceiptIntegrationTests {
     private final JdbcTemplate jdbcTemplate;
     private final WalletLedger walletLedger;
     private final SmsMessageReceiver messageReceiver;
+    private final SensitiveTextProtector sensitiveTextProtector;
+    private final CustomerOrderReceptionQueryService receptionQueryService;
 
     @Autowired
     MessageReceiptIntegrationTests(
             JdbcTemplate jdbcTemplate,
             WalletLedger walletLedger,
-            SmsMessageReceiver messageReceiver) {
+            SmsMessageReceiver messageReceiver,
+            SensitiveTextProtector sensitiveTextProtector,
+            CustomerOrderReceptionQueryService receptionQueryService) {
         this.jdbcTemplate = jdbcTemplate;
         this.walletLedger = walletLedger;
         this.messageReceiver = messageReceiver;
+        this.sensitiveTextProtector = sensitiveTextProtector;
+        this.receptionQueryService = receptionQueryService;
     }
 
     @DynamicPropertySource
@@ -140,6 +150,47 @@ class MessageReceiptIntegrationTests {
         assertEquals("短信内容已加密", value(
                 "select content_masked from sms_message where external_message_id = 'EXT-MSG-1'",
                 String.class));
+    }
+
+    @Test
+    void receptionWindowStartsWhenMessageArrivesAndKeepsOrderFactsUntouched() {
+        Fixture fixture = fixture("message_visibility", "WAITING_MESSAGE");
+        LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
+        jdbcTemplate.update(
+                "update sms_order set created_at = ? where order_no = ?",
+                now.minusMinutes(30),
+                fixture.orderNo());
+
+        assertEquals("13800138000", receptionQueryService.getMine(
+                fixture.userId(), fixture.orderNo(), 0, 20).phoneNumber());
+
+        messageReceiver.receive(command(fixture, "EXT-MSG-VISIBILITY", CONTENT));
+        jdbcTemplate.update(
+                "update sms_order set message_received_at = ?, expires_at = ? where order_no = ?",
+                now.minusMinutes(19),
+                now.minusMinutes(1),
+                fixture.orderNo());
+        jdbcTemplate.update(
+                "update sms_number set expires_at = ? where id = ?",
+                now.minusMinutes(1),
+                fixture.numberId());
+
+        assertEquals("654321", receptionQueryService.getMine(
+                fixture.userId(), fixture.orderNo(), 0, 20)
+                .messages().items().getFirst().verificationCode());
+
+        jdbcTemplate.update(
+                "update sms_order set message_received_at = ? where order_no = ?",
+                now.minusMinutes(20),
+                fixture.orderNo());
+        assertNull(receptionQueryService.getMine(
+                fixture.userId(), fixture.orderNo(), 0, 20).phoneNumber());
+        assertEquals(0, receptionQueryService.getMine(
+                fixture.userId(), fixture.orderNo(), 0, 20).messages().totalElements());
+        assertEquals(1, value(
+                "select count(*) from sms_order where order_no = ?",
+                Integer.class,
+                fixture.orderNo()));
     }
 
     @Test
@@ -374,13 +425,16 @@ class MessageReceiptIntegrationTests {
                 null,
                 "Message test freeze"));
         String externalAllocationId = "EXT-ALLOC-" + username.toUpperCase(java.util.Locale.ROOT);
+        ProtectedSensitiveText protectedNumber = sensitiveTextProtector.protect("13800138000");
         jdbcTemplate.update("""
                 insert into sms_number (
                     order_id, provider_id, country_code, phone_number_ciphertext,
-                    phone_number_masked, phone_number_hash, external_number_id, status,
+                    phone_number_key_version, phone_number_masked, phone_number_hash,
+                    external_number_id, status,
                     allocated_at, expires_at, created_at, updated_at)
-                values (?, ?, 'CN', 'v1:fixture', '000***0000', ?, ?, 'ACTIVE', ?, ?, ?, ?)
-                """, orderId, providerId, "a".repeat(64), externalAllocationId,
+                values (?, ?, 'CN', ?, ?, '138****8000', ?, ?, 'ACTIVE', ?, ?, ?, ?)
+                """, orderId, providerId, protectedNumber.ciphertext(),
+                protectedNumber.keyVersion(), protectedNumber.keyedHash(), externalAllocationId,
                 now.minusMinutes(4), now.plusMinutes(15), now.minusMinutes(4), now.minusMinutes(4));
         Long numberId = value(
                 "select id from sms_number where order_id = ?", Long.class, orderId);

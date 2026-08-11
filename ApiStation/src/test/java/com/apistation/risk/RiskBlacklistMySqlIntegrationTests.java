@@ -103,7 +103,7 @@ class RiskBlacklistMySqlIntegrationTests {
                             RiskRuleStatus.ACTIVE, userId, "127.0.0.1", "mysql-blacklist-create"));
             ruleId = created.id();
 
-            assertEquals(10, jdbcTemplate.queryForObject(
+            assertEquals(18, jdbcTemplate.queryForObject(
                     "select count(*) from flyway_schema_history where success = 1", Integer.class));
             assertEquals("BLACKLIST", jdbcTemplate.queryForObject(
                     "select rule_type from risk_rule where id = ?", String.class, ruleId));

@@ -88,7 +88,7 @@ class OrderQueryIntegrationTests {
         long skuId = insertSku(master, "QUERY-SKU-OWNER");
         long orderId = insertOrder(
                 "SO-OWNER-TWO", second.userId(), skuId, "Owner Two Telegram",
-                "CREATED", "owner-two-idem", LocalDateTime.of(2026, 8, 1, 9, 0));
+                "CREATED", "owner-two-idem", LocalDateTime.now().minusMinutes(1));
         insertStatusLog(orderId, "SO-OWNER-TWO", second.userId());
         int ordersBefore = count("sms_order");
         int historyBefore = count("sms_order_status_log");
@@ -126,6 +126,38 @@ class OrderQueryIntegrationTests {
         assertEquals(ordersBefore, count("sms_order"));
         assertEquals(historyBefore, count("sms_order_status_log"));
         assertEquals(0, count("wallet_transaction"));
+    }
+
+    @Test
+    void completedOrderRemainsInCustomerListWhileExpiredDetailStaysHidden() throws Exception {
+        UserSession owner = userSession("order_query_expired_owner");
+        UserSession admin = adminSession("order_query_expired_admin");
+        MasterData master = insertMasterData();
+        long skuId = insertSku(master, "QUERY-SKU-EXPIRED");
+        insertOrder(
+                "SO-CUSTOMER-HIDDEN",
+                owner.userId(),
+                skuId,
+                "Expired Customer Order",
+                "COMPLETED",
+                "expired-customer-idem",
+                LocalDateTime.now().minusMinutes(21));
+
+        mockMvc.perform(get("/api/orders/{orderNo}", "SO-CUSTOMER-HIDDEN")
+                        .session(owner.session()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        mockMvc.perform(get("/api/orders").session(owner.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].orderNo").value("SO-CUSTOMER-HIDDEN"))
+                .andExpect(jsonPath("$.data.items[0].skuName").value("Expired Customer Order"));
+        mockMvc.perform(get("/admin-api/orders/{orderNo}", "SO-CUSTOMER-HIDDEN")
+                        .session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderNo").value("SO-CUSTOMER-HIDDEN"));
+        assertEquals(1, count("sms_order"));
+        assertEquals(0, count("sms_order_status_log"));
     }
 
     @Test

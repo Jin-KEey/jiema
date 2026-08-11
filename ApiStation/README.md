@@ -241,6 +241,18 @@ P2-008 通过 order 模块的 `OrderFunds` 窄契约提供全额扣款、解冻�
 
 网站响应使用独立字段白名单，不返回订单/日志数据库主键、操作者 ID、trace 或非白名单内部原因；`ORDER_CREATED` 返回固定安全说明，`USER_CANCELLED` 可以返回用户本人提交的受限原因。管理员响应保留原始原因、操作者 ID、操作者类型和 trace 用于审计。两个接口均使用只读事务，不修改订单、状态历史、钱包账户或资金流水；实现复用 V5 `sms_order_status_log`，未新增或修改 Flyway 迁移。
 
+## 用户可见时效与身份信息
+
+网站用户订单详情还可以在消息保护能力启用时调用 `GET /api/orders/{orderNo}/reception`。该接口只读取当前用户自己的订单和号码，并返回受控的号码、有效期和短信分页；响应使用 `no-store`。订单、号码和短信必须同时未超过各自自然有效期，且记录创建时间距当前严格少于 20 分钟；到达 20 分钟边界后按不存在处理。订单列表、订单详情、状态历史、接码页面和前端内存中的复制内容采用同一窗口，前端时钟到期后立即清除页面敏感引用并停止轮询。管理员查询仍可读取业务事实，过期隐藏只影响客户投影，不删除订单、资金、号码、短信、历史或审计。
+
+身份商品接口位于 `/api/identity`，仅在 `apistation.identity.enabled=true` 时注册：
+
+- `GET /api/identity/product`：读取当前价格和币种。
+- `POST /api/identity/purchases`：登录用户使用 CSRF 和幂等键购买一条未使用库存；成功响应 `no-store`，返回的身份字段只允许在购买后严格 20 分钟内查看。
+- `GET /api/identity/purchases`：只返回当前用户购买后未满 20 分钟的记录；重放已过期幂等键返回 `PURCHASE_EXPIRED`，不会再次读取或扣款。
+
+管理员身份库存接口为 `/admin-api/identity`，要求 `ADMIN`、有效 CSRF（写操作）并同样受 `no-store` 约束：`GET /inventory` 查询、`POST /inventory` 手工添加姓名/身份证号、`POST /inventory/import` 导入受限 `.xlsx`、`DELETE /inventory/{inventoryId}?reason=...` 删除，以及 `GET/PUT /product-config` 读取/修改价格。服务端只保存加密姓名/身份证号和去重摘要，原始值不进入审计；删除只允许未使用库存，已交付记录拒绝删除并永久保留其购买、资金和审计事实。
+
 ## 统一供应商契约
 
 P3-001 已在 `com.apistation.provider.api` 建立 `SmsProvider` Java 契约，统一覆盖号码申请、申请状态查询、号码取消/释放和短信拉取。请求只包含本地订单、SKU、国家、服务、运营商、请求标识、幂等键和截止时间；结果统一为外部申请引用、号码、有效期、成本/币种、归一化状态及不可变消息批次。业务模块不接触上游商品字段、原始响应、凭据、SDK DTO 或具体错误码。
@@ -276,6 +288,10 @@ P8-005/P8-006 把快照映射为鲁班 `getNumber`，兼容数字/字符串 `req
 P8-007 新增 `apistation.provider.release` 任务。它只扫描本地已取消/过期/失败且号码仍为 `ACTIVE` 的事实，以 `ACTIVE → RELEASE_REQUESTING` 短事务抢占，事务外调用 `setStatus?status=reject`，再分别写 `RELEASED`、`RELEASE_FAILED` 或 `RELEASE_OUTCOME_UNKNOWN`；中途崩溃保留 `RELEASE_REQUESTING`，这些非确定状态都不会被后台盲重试。受 ADMIN 保护的 `GET /admin-api/providers/luban/reconciliations` 合并本地待对账事实和受控 `smsHistory` 页，只以 APIKEY 派生的 HMAC 摘要相关联，不返回订单号、上游请求号、号码或验证码，并写既有操作审计。
 
 P8-008 已完成本地部分：`lubanHealthIndicator` 用只读 `getBalance` 严格验证余额格式并缓存 30 秒，健康详情只含固定供应商编码；调用计入低基数 `apistation.provider.call{operation=GET_BALANCE}`，由既有供应商连续失败告警采样。真实隔离 MySQL V11 和授权鲁班最小费用联调尚未执行，不能把当前代码状态视为已生产切换。
+
+V15 新增好租码（`HAOZHUMA`）验证码接收适配器。它只实现文档规定的登录取 token、`getPhone` 取号、`getMessage` 轮询短信和 `cancelRecv` 释放；本地 SKU 的 `external_product_code` 必须是好租码项目 `sid`，不支持通用关键词短信。生产基址只允许文档列出的 `https://api.haozhuma.com/sms/` 或 `https://api.haozhuyun.com/sms/`，适配器默认注册为 `INACTIVE`，启用前需先配置映射并由管理员显式激活。
+
+好租码凭据继续走现有 `ProviderCredentialVault`，活动秘密环境变量的值格式为 `username:password`（只写入部署平台/进程环境，不写入 YAML、数据库、日志或前端）；同时设置 `APISTATION_PROVIDER_CREDENTIALS_PROVIDER_CODE=HAOZHUMA`、活动秘密引用 `APISTATION_PROVIDER_SECRET_HAOZHUMA_ACTIVE`、`APISTATION_PROVIDER_HAOZHUMA_ENABLED=true` 和明确的币种/号码 TTL。切换供应商时只启用与凭据编码匹配的适配器，不能让 Luban 与 Haozhuma 共用同一活动凭据槽。
 
 当前实际秘密由 `SystemEnvironmentProviderSecretResolver` 直接从当前进程操作系统环境读取，不接受 YAML、Spring 属性源或数据库 `provider.credential_ciphertext` 作为隐式降级来源。启用后，缺失、空白、少于 16 字符、超过 16384 字符、含 NUL，或与 `DB_PASSWORD`、`REDIS_PASSWORD`、`APISTATION_MESSAGE_PROTECTION_ENCRYPTION_KEY` 相同都会使应用启动失败；错误和对象字符串只返回固定脱敏信息。秘密仅在调用回调期间以 `char[]` 暂存，回调正常返回或抛出异常后都会清零。
 
@@ -474,9 +490,9 @@ Spring Security 当前使用失败关闭的路径矩阵：
 
 ## 数据库初始化脚本
 
-项目根目录的 `ApiStation.sql` 是 MySQL 8 完整初始化参考脚本，包含用户权限、商品、钱包、订单、供应商、短信、开放 API、风控和审计表。应用实际使用 `src/main/resources/db/migration` 中的 Flyway V1-V11，不直接执行整体参考脚本。
+项目根目录的 `ApiStation.sql` 是 MySQL 8 历史整体设计参考，包含用户权限、商品、钱包、订单、供应商、短信、开放 API、风控和审计表，但不含 V12/V13，不能作为当前完整建库入口。应用实际使用 `src/main/resources/db/migration` 中的 Flyway V1–V13，不直接执行整体参考脚本。
 
-V1–V11 已在全新隔离 MySQL 8.0.44 库验证通过，可建立 27 张业务表并写入基础角色权限数据；V11 新增鲁班固定供应商记录和供应商尝试的商品编码、成本、币种快照列。V9 为 `api_client` 增加 Secret 密文、密钥版本和轮换时间，V10 为号码、短信正文和验证码密文增加消息保护密钥版本。已经在共享环境执行过的迁移文件不得修改，后续变化必须新增更高版本迁移。
+V1–V13 已在全新随机隔离 MySQL 8.0.44 库验证通过，可建立 30 张业务表并写入基础角色权限数据；V11 新增鲁班固定供应商记录和供应商尝试快照，V12 增加用户认证版本，V13 新增身份商品配置、加密库存和购买事实。V9 为 `api_client` 增加 Secret 保护列，V10 为号码、短信正文和验证码密文增加消息保护密钥版本。已经在共享环境执行过的迁移文件不得修改，后续变化必须新增更高版本迁移。
 
 ## 数据库备份与隔离恢复
 
@@ -486,7 +502,7 @@ V1–V11 已在全新隔离 MySQL 8.0.44 库验证通过，可建立 27 张业�
 
 ## 本地性能和并发基线
 
-`ops/performance` 提供 P7-006 可重复本地基线入口。MySQL 场景对随机隔离库执行 V1–V11 后启动真实 HTTP 应用，测量订单写入/读取，并验证同幂等键并发重放、并发取消、余额竞争、订单历史、单次冻结/解冻和余额守恒；Redis 场景直接复用 OpenAPI 与风控现有 Lua 计数器，测量热键和多主体隔离，并核对允许/拒绝数量、TTL、原子计数和键清理。
+`ops/performance` 提供 P7-006 可重复本地基线入口。既有容量结果是在当时 V1–V11 候选上形成的历史基线；后续执行会对随机隔离库使用当前连续 Flyway，再启动真实 HTTP 应用，测量订单写入/读取，并验证同幂等键并发重放、并发取消、余额竞争、订单历史、单次冻结/解冻和余额守恒。Redis 场景直接复用 OpenAPI 与风控现有 Lua 计数器，测量热键和多主体隔离，并核对允许/拒绝数量、TTL、原子计数和键清理。V12/V13 未改变容量场景，但部署前如以新 schema 重新承诺容量，仍应在目标拓扑重跑。
 
 阈值是本机可复现回归基线，不是生产容量承诺。成功报告仅写入 `target/performance`，字段由固定白名单限制为环境版本、场景、聚合吞吐/分位延迟/稳定错误类型、测试 JVM 进程 CPU/归一化 CPU、峰值堆和布尔不变量，不包含数据库名、连接地址、账号、密码、业务 ID、请求 ID 或异常正文。独立 MySQL/Redis 服务端资源不在 JVM 采样范围内，必须在生产拓扑确定后另行测量。隔离目标、安全边界、环境变量和执行命令见 [ops/performance/README.md](./ops/performance/README.md)。
 
@@ -498,7 +514,7 @@ V1–V11 已在全新隔离 MySQL 8.0.44 库验证通过，可建立 27 张业�
 
 ## 上线验收
 
-`ops/release` 把 P7-009 的项目内核心验收固化为 Source/Final 两级失败关闭门禁：核对 Java 21 构建、生产外部配置、health/metrics/告警、Flyway V1-V11、功能/权限/资金与运维测试入口、仓库残留；Final 模式再验证可执行 JAR 内容与 SHA-256、Surefire 结果和最终敏感数据扫描。报告只写入 `target/release-acceptance`，字段固定为检查编号/状态、聚合测试数、JAR 摘要和预定义外部前置项。
+`ops/release` 把 P7-009 的项目内核心验收固化为 Source/Final 两级失败关闭门禁：核对 Java 21 构建、生产外部配置、health/metrics/告警、当前连续 Flyway V1–V13、功能/权限/资金与运维测试入口、仓库残留；Final 模式再验证可执行 JAR 内容与 SHA-256、Surefire 结果和最终敏感数据扫描。报告只写入 `target/release-acceptance`，字段固定为检查编号/状态、聚合测试数、JAR 摘要和预定义外部前置项。
 
 门禁只会给出 `softwareReleaseCandidate=ACCEPTED`，并固定保持 `productionCutover=NOT_AUTHORIZED`：它不连接或修改数据库/Redis，不启动服务，不执行生产部署、恢复、迁移、切流或回滚。HTTPS/受信代理、生产 Secret 管理、最小权限账号、会话/路由拓扑、集中告警日志、制品证明/不可变存储和真实供应商首次配置仍须由明确平台与授权流程关闭。执行方法、报告白名单和失败回退见 [ops/release/README.md](./ops/release/README.md)。
 
@@ -530,6 +546,7 @@ RUN_MYSQL_ORDER_FUNDS_INTEGRATION_TEST
 RUN_MYSQL_ORDER_QUERY_INTEGRATION_TEST
 RUN_MYSQL_ORDER_TIMEOUT_INTEGRATION_TEST
 RUN_MYSQL_MESSAGE_RECEIPT_INTEGRATION_TEST
+RUN_MYSQL_IDENTITY_INTEGRATION_TEST
 RUN_MYSQL_MOCK_ORDER_FLOW_INTEGRATION_TEST
 RUN_MYSQL_API_CLIENT_INTEGRATION_TEST
 RUN_MYSQL_OPENAPI_SIGNATURE_INTEGRATION_TEST
@@ -646,6 +663,7 @@ APISTATION_MESSAGE_PROTECTION_ENCRYPTION_KEY
 APISTATION_MESSAGE_PROTECTION_KEY_VERSION
 APISTATION_MESSAGE_PROTECTION_PREVIOUS_ENCRYPTION_KEY
 APISTATION_MESSAGE_PROTECTION_PREVIOUS_KEY_VERSION
+APISTATION_IDENTITY_ENABLED
 SESSION_TIMEOUT
 SESSION_COOKIE_SECURE
 ```
@@ -655,6 +673,8 @@ SESSION_COOKIE_SECURE
 订单超时调度默认启用，启动后 10 秒首次运行、之后每 30 秒运行一次，单页 50、单轮最多 500。可使用上述 `APISTATION_ORDER_TIMEOUT_*` 环境变量覆盖；test profile 会关闭自动调度，测试通过应用服务显式触发。`RUN_MYSQL_ORDER_TIMEOUT_INTEGRATION_TEST=true` 只用于显式真实 MySQL 门控。
 
 短信持久化保护默认关闭。需要接收并持久化短信时，必须同时设置 `APISTATION_MESSAGE_PROTECTION_ENABLED=true` 和 `APISTATION_MESSAGE_PROTECTION_ENCRYPTION_KEY`；后者必须是 Base64 编码的 32 字节随机密钥材料，只能通过环境变量或密钥管理系统注入。缺少或非法密钥时接收能力不会以不安全方式降级，禁止把明文、测试占位值或数据库密码用作该密钥。`RUN_MYSQL_MESSAGE_RECEIPT_INTEGRATION_TEST=true` 只用于显式真实 MySQL 门控，测试使用独立的非生产测试密钥。
+
+生产身份能力由 `APISTATION_IDENTITY_ENABLED` 控制，prod 默认开启、dev/test 默认关闭。身份服务复用经过安全校验的敏感文本保护契约，因此启用身份能力时必须同时正确启用上述消息保护并提供独立于数据库、Redis、API Client 和供应商秘密的保护密钥；缺失时应用失败关闭，不能降级为明文。`RUN_MYSQL_IDENTITY_INTEGRATION_TEST=true` 只允许用于随机、可销毁的隔离库，不得指向当前开发库或真实数据。
 
 通用供应商流程调度在短信保护启用时才可能注册，dev 默认启动后 1 秒首次运行、之后每 1 秒扫描一次、每批最多 50 张未过期活动订单；可通过 `APISTATION_PROVIDER_FLOW_ENABLED`、`APISTATION_PROVIDER_FLOW_INITIAL_DELAY`、`APISTATION_PROVIDER_FLOW_FIXED_DELAY`、`APISTATION_PROVIDER_FLOW_BATCH_SIZE` 覆盖。test 固定关闭自动调度，prod 默认关闭并须在适配器、V3 映射和凭据全部验收后显式启用；生产不注册 Mock。
 

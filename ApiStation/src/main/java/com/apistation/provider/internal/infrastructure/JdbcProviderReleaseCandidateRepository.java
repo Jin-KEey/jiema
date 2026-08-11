@@ -23,13 +23,16 @@ class JdbcProviderReleaseCandidateRepository implements ProviderReleaseCandidate
                 select number.id as number_id,
                        order_record.order_no,
                        number.external_number_id,
-                       provider.provider_code
+                       provider.provider_code,
+                       order_record.product_type_snapshot
                   from sms_number number
                   join sms_order order_record on order_record.id = number.order_id
                   join provider provider on provider.id = number.provider_id
                  where provider.provider_code = ?
                    and number.status = 'ACTIVE'
-                   and order_record.status in ('CANCELLED', 'EXPIRED', 'FAILED')
+                   and (order_record.status in ('CANCELLED', 'EXPIRED', 'FAILED')
+                        or (order_record.status = 'COMPLETED'
+                            and order_record.product_type_snapshot = 'GENERAL_SMS'))
                  order by number.updated_at asc, number.id asc
                  limit ?
                 """,
@@ -37,7 +40,9 @@ class JdbcProviderReleaseCandidateRepository implements ProviderReleaseCandidate
                         resultSet.getLong("number_id"),
                         resultSet.getString("order_no"),
                         resultSet.getString("external_number_id"),
-                        resultSet.getString("provider_code")),
+                        resultSet.getString("provider_code"),
+                        com.apistation.provider.api.SmsProductMode.valueOf(
+                                resultSet.getString("product_type_snapshot"))),
                 providerCode,
                 limit);
     }

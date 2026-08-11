@@ -212,7 +212,7 @@ class ProductWalletOrderIntegrationTests {
 
         long firstOrderId = longValue("select id from sms_order where order_no = ?", firstOrderNo);
         long secondOrderId = longValue("select id from sms_order where order_no = ?", secondOrderNo);
-        LocalDateTime tiedAt = LocalDateTime.of(2026, 8, 1, 12, 0);
+        LocalDateTime tiedAt = LocalDateTime.now().minusMinutes(1).withNano(0);
         assertEquals(2, jdbcTemplate.update(
                 "update sms_order set created_at = ?, updated_at = ? where order_no in (?, ?)",
                 tiedAt, tiedAt, firstOrderNo, secondOrderNo));

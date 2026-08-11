@@ -16,6 +16,7 @@ import com.apistation.product.api.ProductSkuIdentity;
 import com.apistation.product.api.ProductSkuIdentityReader;
 import com.apistation.product.api.SellableProductCatalog;
 import com.apistation.product.api.SellableProductSnapshot;
+import com.apistation.product.api.ProductType;
 import com.apistation.wallet.api.WalletBalanceReader;
 import com.apistation.wallet.api.WalletBalanceSnapshot;
 import com.apistation.wallet.api.WalletErrorCode;
@@ -121,7 +122,8 @@ public class OrderCreationService implements CustomerOrderCreator {
                     product.skuId(),
                     customerRequest.idempotencyKey(),
                     customerRequest.clientIp(),
-                    customerRequest.traceId()));
+                    customerRequest.traceId(),
+                    customerRequest.receptionKeyword()));
             recordCreation("OPENAPI", result.created() ? "CREATED" : "REPLAYED", "NONE", startedAt);
             return new CustomerOrderCreateResult(
                     toCustomerOrderView(result.order(), product.skuCode()),
@@ -152,12 +154,14 @@ public class OrderCreationService implements CustomerOrderCreator {
                 .findByUserIdAndIdempotencyKey(request.userId(), request.idempotencyKey())
                 .orElse(null);
         if (existing != null) {
-            return replay(existing, request.skuId());
+            return replay(existing, request.skuId(), request.receptionKeyword());
         }
 
         SellableProductSnapshot product = productCatalog.findSellableById(request.skuId())
                 .orElseThrow(() -> new BusinessException(OrderErrorCode.PRODUCT_UNAVAILABLE));
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
+        String receptionKeyword = validateReceptionKeyword(
+                product.productType(), request.receptionKeyword());
         enforceDailyLimit(request.userId(), product, now.toLocalDate());
         enforceWalletBalance(request.userId(), product);
 
@@ -168,6 +172,8 @@ public class OrderCreationService implements CustomerOrderCreator {
                 product.countryCode(),
                 product.serviceCode(),
                 product.serviceName(),
+                product.productType(),
+                receptionKeyword,
                 product.salePrice(),
                 product.currency(),
                 request.idempotencyKey(),
@@ -235,8 +241,9 @@ public class OrderCreationService implements CustomerOrderCreator {
         }
     }
 
-    private CreateOrderResult replay(SmsOrder existing, Long requestedSkuId) {
-        if (!existing.matchesCreateRequest(requestedSkuId)) {
+    private CreateOrderResult replay(
+            SmsOrder existing, Long requestedSkuId, String requestedReceptionKeyword) {
+        if (!existing.matchesCreateRequest(requestedSkuId, requestedReceptionKeyword)) {
             throw new BusinessException(OrderErrorCode.IDEMPOTENCY_CONFLICT);
         }
         reserveFunds(existing);
@@ -283,7 +290,8 @@ public class OrderCreationService implements CustomerOrderCreator {
                 command.skuId(),
                 normalizeRequired(command.idempotencyKey(), 128),
                 normalizeOptional(command.clientIp(), 64),
-                normalizeOptional(command.traceId(), 64));
+                normalizeOptional(command.traceId(), 64),
+                normalizeReceptionKeyword(command.receptionKeyword()));
     }
 
     private static NormalizedCustomerCreate normalize(CustomerOrderCreateCommand command) {
@@ -300,7 +308,8 @@ public class OrderCreationService implements CustomerOrderCreator {
                 skuCode,
                 normalizeRequired(command.idempotencyKey(), 128),
                 normalizeOptional(command.clientIp(), 64),
-                normalizeOptional(command.traceId(), 64));
+                normalizeOptional(command.traceId(), 64),
+                normalizeReceptionKeyword(command.receptionKeyword()));
     }
 
     private static String normalizeRequired(String value, int maxLength) {
@@ -325,6 +334,29 @@ public class OrderCreationService implements CustomerOrderCreator {
         return normalized;
     }
 
+    private static String normalizeReceptionKeyword(String value) {
+        String normalized = normalizeOptional(value, 128);
+        if (normalized != null && normalized.codePoints()
+                .anyMatch(codePoint -> Character.isISOControl(codePoint)
+                        || Character.getType(codePoint) == Character.FORMAT)) {
+            throw new BusinessException(OrderErrorCode.INVALID_CREATE_REQUEST);
+        }
+        return normalized;
+    }
+
+    private static String validateReceptionKeyword(ProductType productType, String keyword) {
+        if (productType == ProductType.GENERAL_SMS) {
+            if (keyword == null) {
+                throw new BusinessException(OrderErrorCode.INVALID_CREATE_REQUEST);
+            }
+            return keyword;
+        }
+        if (keyword != null) {
+            throw new BusinessException(OrderErrorCode.INVALID_CREATE_REQUEST);
+        }
+        return null;
+    }
+
     private static String nextOrderNo() {
         return "SO" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
     }
@@ -334,7 +366,8 @@ public class OrderCreationService implements CustomerOrderCreator {
             Long skuId,
             String idempotencyKey,
             String clientIp,
-            String traceId) {
+            String traceId,
+            String receptionKeyword) {
     }
 
     private record NormalizedCustomerCreate(
@@ -342,6 +375,7 @@ public class OrderCreationService implements CustomerOrderCreator {
             String skuCode,
             String idempotencyKey,
             String clientIp,
-            String traceId) {
+            String traceId,
+            String receptionKeyword) {
     }
 }

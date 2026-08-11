@@ -33,10 +33,10 @@ Describe 'ApiStation release acceptance contract' {
         $json | Should Not Match '(?i)requestId|clientId|userId|order(?:No|Id)|transaction|phone|sms|nonce|exception|actualPath'
     }
 
-    It 'requires exactly one continuous Flyway V1 through V11 sequence' {
+    It 'requires exactly one continuous Flyway V1 through V18 sequence' {
         $migrationDirectory = Join-Path $TestDrive 'migration'
         New-Item -ItemType Directory -Path $migrationDirectory | Out-Null
-        foreach ($version in 1..10) {
+        foreach ($version in 1..11) {
             New-Item -ItemType File -Path (Join-Path $migrationDirectory "V${version}__synthetic.sql") | Out-Null
         }
         (& $script:ReleaseModule {
@@ -44,13 +44,13 @@ Describe 'ApiStation release acceptance contract' {
                 Test-ApiStationMigrationSequence $directory
             } $migrationDirectory) | Should Be $false
 
-        New-Item -ItemType File -Path (Join-Path $migrationDirectory 'V11__synthetic.sql') | Out-Null
+        foreach ($version in 12..18) { New-Item -ItemType File -Path (Join-Path $migrationDirectory "V${version}__synthetic.sql") | Out-Null }
         (& $script:ReleaseModule {
                 param($directory)
                 Test-ApiStationMigrationSequence $directory
             } $migrationDirectory) | Should Be $true
 
-        New-Item -ItemType File -Path (Join-Path $migrationDirectory 'V11__duplicate.sql') | Out-Null
+        New-Item -ItemType File -Path (Join-Path $migrationDirectory 'V18__duplicate.sql') | Out-Null
         (& $script:ReleaseModule {
                 param($directory)
                 Test-ApiStationMigrationSequence $directory
@@ -111,7 +111,7 @@ Describe 'ApiStation release acceptance contract' {
             'BOOT-INF\classes\application.yml',
             'BOOT-INF\classes\application-prod.yml'
         )
-        foreach ($version in 1..11) {
+        foreach ($version in 1..18) {
             $paths += "BOOT-INF\classes\db\migration\V${version}__synthetic.sql"
         }
         foreach ($relativePath in $paths) {

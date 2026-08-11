@@ -24,6 +24,9 @@ public class AuthenticatedUserSessionService {
         if (user == null) {
             return Optional.empty();
         }
+        if (sessionUser.authVersion() != user.authVersion()) {
+            return Optional.empty();
+        }
         if (user.releaseExpiredLock(LocalDateTime.now())) {
             userRepository.save(user);
         }
@@ -34,6 +37,7 @@ public class AuthenticatedUserSessionService {
                 user.id(),
                 user.username(),
                 user.nickname(),
-                userRepository.findActiveRoleCodes(user.id())));
+                userRepository.findActiveRoleCodes(user.id()),
+                user.authVersion()));
     }
 }

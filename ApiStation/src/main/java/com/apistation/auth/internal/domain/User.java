@@ -56,6 +56,9 @@ public class User {
     @Column(name = "last_login_ip", length = 64)
     private String lastLoginIp;
 
+    @Column(name = "auth_version", nullable = false)
+    private long authVersion;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -121,12 +124,32 @@ public class User {
         return status;
     }
 
+    public RealNameStatus realNameStatus() {
+        return realNameStatus;
+    }
+
     public LocalDateTime lockedUntil() {
         return lockedUntil;
     }
 
     public int loginFailedCount() {
         return loginFailedCount;
+    }
+
+    public LocalDateTime lastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public String lastLoginIp() {
+        return lastLoginIp;
+    }
+
+    public long authVersion() {
+        return authVersion;
+    }
+
+    public long version() {
+        return version;
     }
 
     public boolean isDeleted() {
@@ -169,8 +192,13 @@ public class User {
 
     public void changePasswordHash(String passwordHash) {
         this.passwordHash = requireText(passwordHash, "passwordHash");
+        authVersion++;
         loginFailedCount = 0;
         lockedUntil = null;
+    }
+
+    public void updateNickname(String nickname) {
+        this.nickname = nickname == null || nickname.isBlank() ? null : nickname.strip();
     }
 
     public void changeManagedStatus(UserStatus targetStatus) {
@@ -185,6 +213,10 @@ public class User {
 
     public LocalDateTime createdAt() {
         return createdAt;
+    }
+
+    public LocalDateTime updatedAt() {
+        return updatedAt;
     }
 
     private static String requireText(String value, String name) {

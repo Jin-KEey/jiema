@@ -2,9 +2,11 @@
 
 ApiStation 当前采用模块化单体架构。所有业务模块位于 `com.apistation` 的直接子包中，由 ArchUnit 测试持续检查边界。
 
-独立网站前端位于同级 `ApiStationWeb`，采用 Vue 3 + TypeScript。它只消费 `/api/**`、`/admin-api/**` 和受限 Actuator 网站契约，不进入 Java 模块依赖图，也不访问数据库或后端 `internal` 类型。生产优先同源部署，开发期由 Vite 代理固定前缀；HTTP Client 强制相对路径、Cookie 凭据、动态 CSRF、无损 JSON 数字和安全 Request ID，并明确拒绝 `/open-api/**`。客户 OpenAPI HMAC Secret 只属于服务端客户，不能进入浏览器前端。前端菜单和路由守卫只改善体验，后端 Session、角色、所有权和 CSRF 始终是最终权限边界。
+独立网站前端位于同级 `ApiStationWeb`，采用 Vue 3 + TypeScript。它只消费 `/api/**`、`/admin-api/**` 和受限 Actuator 网站契约，不进入 Java 模块依赖图，也不访问数据库或后端 `internal` 类型。生产优先同源部署，开发期由 Vite 代理固定前缀；HTTP Client 强制相对路径、Cookie 凭据、动态 CSRF、无损 JSON 数字和安全 Request ID，并明确拒绝 `/open-api/**`。用户与管理员共用 `/login`，历史 `/admin/login` 仅兼容重定向；登录后目标和后台路由仍由后端 Session/角色决定。客户 OpenAPI HMAC Secret 只属于服务端客户，不能进入浏览器前端。前端菜单和路由守卫只改善体验，后端 Session、角色、所有权和 CSRF 始终是最终权限边界。
 
-商品与订单前端保持后端事实边界：一次新下单动作只在浏览器内存生成一个幂等键，结果未知不自动重放；订单列表不轮询，详情只使用一个有界退避轮询器，并在隐藏页降频、终态或卸载时停止；取消携带后端 version 和用户原因，冲突或结果未知只重新读取状态。网站没有短信读取契约时只展示能力缺口，不调用客户 OpenAPI、数据库或内部消息类型。
+商品与订单前端保持后端事实边界：一次新下单动作只在浏览器内存生成一个幂等键，结果未知不自动重放；订单列表不轮询，详情只使用一个有界退避轮询器，并在隐藏页降频、终态、20 分钟用户可见窗口到期或卸载时停止；取消携带后端 version 和用户原因，冲突或结果未知只重新读取状态。接码内容只通过网站 Session 下的本人 reception 契约读取，不调用客户 OpenAPI、数据库或内部消息类型；窗口到期时清除页面号码、短信、验证码和复制态引用。
+
+身份信息前端只投影 V13 商品、库存和购买契约。用户购买动作使用内存幂等键，姓名和身份证号仅在购买后严格 20 分钟内存在于用户查询结果和页面内存，到期后从购买记录列表移除。管理页允许 ADMIN 手工添加、Excel 导入和删除未使用库存；删除要求原因和二次确认，已使用记录没有删除入口。前端隐藏和后端查询过滤都不删除购买、资金、订单、审计或管理员事实。
 
 钱包前端同样只投影后端资金事实：账户可用/冻结余额、充值单和只追加流水分别展示，浏览器不汇总、反推或生成余额与流水。开户结果未知先重读账户；TEST 充值每个新用户动作只在内存生成一个幂等键，未知结果只有用户显式确认才同键重试，并持续标识为非真实支付。充值和流水详情采用字段白名单，流水页面没有调账、退款、冻结、解冻或其他资金写入口。
 
@@ -26,6 +28,7 @@ API Client 前端只管理当前用户的凭据生命周期，不形成浏览器
 | `wallet` | 余额、冻结、扣款、解冻和退款 |
 | `provider` | 供应商适配、Mock 流程编排、商品映射和路由 |
 | `message` | 敏感文本保护、短信接收、去重和验证码提取 |
+| `identity` | 身份商品配置、加密库存、幂等购买和用户限时投影 |
 | `openapi` | 客户 API、签名、幂等和限流入口 |
 | `risk` | 风控规则、黑名单和风险事件 |
 | `admin` | 管理后台用例和接口入口 |
@@ -39,7 +42,9 @@ P1-007 已验证既有会话会即时装载数据库中的角色授予和撤销�
 
 `wallet` 模块已完成 P2-004 钱包账户和 P2-005 资金流水，并已实现 P2-006 模拟充值纵向切片：`api` 提供稳定钱包错误码、账户/充值状态、资金类型/方向、供其他模块调用的 `WalletLedger` 窄记账契约，以及无副作用的 `WalletBalanceReader` 余额快照契约；`domain` 精确映射 V4 `wallet_account`、`wallet_recharge_order` 和只追加的 `wallet_transaction`，维护非负余额、固定四位小数、充值状态机、乐观锁、前后余额快照和引用关系；`application` 编排显式幂等开户、TEST 模拟充值，以及充值、冻结、扣款、解冻、退款五类固定方向记账，使用用户行锁、用户级幂等键和引用累计额度保证并发一致性，充值单 `PENDING → PAID`、账户更新与流水追加同事务；`infrastructure` 使用 JPA Specification 提供账户/充值单/流水稳定分页，以窄 JDBC 端口锁定用户行；`web` 提供本人账户、充值单和流水接口，以及 ADMIN 查询/账户状态接口，唯一资金写入 HTTP 入口是只能给当前用户本人活动账户充值的 TEST 模拟充值。wallet 只依赖 `auth.api.OperationAuditWriter`，不访问 `auth.internal`；订单等其他模块只能通过 `wallet.api` 的公开契约读取或记账。
 
-`order` 模块已实现 P2-007 创建订单、P2-008 订单资金、P2-009 查询分页、P2-010 本人取消、P2-011 状态历史、P3-007 供应商状态编排及 P6-005 开放创建用例边界：`api` 提供稳定订单错误码、完整订单状态枚举、`OrderFunds`/`OrderFundResult`、`OrderMessageCompletion`、只向编排方开放的 `OrderProviderWorkflow`，以及供网站与开放入口共用的 `CustomerOrderCreator` 创建契约；`domain` 精确映射 V5 `sms_order` 和 `sms_order_status_log`，保存商业快照并定义取消、超时、供应商分配和消息完成规则；`application` 在创建事务中把用户 `FOR UPDATE` 作为第一条数据库操作，再完成用户范围幂等重查、公开 SKU 解析或内部 SKU 读取、可售、限购、首条历史和 `WalletLedger(FREEZE)`。该顺序既保持用户锁→订单锁约束，也避免 MySQL `REPEATABLE_READ` 在等待用户锁前建立旧快照；同一用户的不同 API Client 共享业务幂等，签名 nonce 不参与订单幂等。供应商短事务再推进 `CREATED → ALLOCATING → NUMBER_ALLOCATED → WAITING_MESSAGE`，明确失败进入 `FAILED` 并调用 `OrderFunds.unfreeze`。取消、超时、供应商流转和消息完成均沿用用户行锁→订单悲观锁并锁后重查；消息完成只允许 `WAITING_MESSAGE`，原子写入接收/完成时间、两条 SYSTEM 历史并调用 `OrderFunds.debit`，已完成重放不重复写入。四个仍占用冻结资金的非终态均可取消或到期并原子解冻；任一步失败整体回滚。订单/历史查询继续强制本人所有权或管理员范围与字段白名单。`infrastructure` 使用 JPA Specification、悲观锁和窄 JDBC 用户锁；`web` 提供登录用户创建、本人查询/取消/历史及 ADMIN 全量查询/历史，没有任意资金 HTTP 接口。order 只依赖 `product.api` 和 `wallet.api`，不依赖 provider/message，避免编排形成模块环；所有 GET 均为只读且无订单、状态或资金副作用。
+`order` 模块已实现 P2-007 创建订单、P2-008 订单资金、P2-009 查询分页、P2-010 本人取消、P2-011 状态历史、P3-007 供应商状态编排及 P6-005 开放创建用例边界：`api` 提供稳定订单错误码、完整订单状态枚举、`OrderFunds`/`OrderFundResult`、`OrderMessageCompletion`、只向编排方开放的 `OrderProviderWorkflow`，以及供网站与开放入口共用的 `CustomerOrderCreator` 创建契约；`domain` 精确映射 V5 `sms_order` 和 `sms_order_status_log`，保存商业快照并定义取消、超时、供应商分配和消息完成规则；`application` 在创建事务中把用户 `FOR UPDATE` 作为第一条数据库操作，再完成用户范围幂等重查、公开 SKU 解析或内部 SKU 读取、可售、限购、首条历史和 `WalletLedger(FREEZE)`。该顺序既保持用户锁→订单锁约束，也避免 MySQL `REPEATABLE_READ` 在等待用户锁前建立旧快照；同一用户的不同 API Client 共享业务幂等，签名 nonce 不参与订单幂等。供应商短事务再推进 `CREATED → ALLOCATING → NUMBER_ALLOCATED → WAITING_MESSAGE`，明确失败进入 `FAILED` 并调用 `OrderFunds.unfreeze`。取消、超时、供应商流转和消息完成均沿用用户行锁→订单悲观锁并锁后重查；消息完成只允许 `WAITING_MESSAGE`，原子写入接收/完成时间、两条 SYSTEM 历史并调用 `OrderFunds.debit`，已完成重放不重复写入。四个仍占用冻结资金的非终态均可取消或到期并原子解冻；任一步失败整体回滚。客户订单、历史和 OpenAPI 读取统一要求 `createdAt + 20 分钟` 与订单自然 `expiresAt` 两个截止点都严格晚于当前时刻，列表筛选下推到数据库，精确边界按不存在处理；ADMIN 查询不应用该投影过滤。`infrastructure` 使用 JPA Specification、悲观锁和窄 JDBC 用户锁；`web` 提供登录用户创建、本人查询/取消/历史及 ADMIN 全量查询/历史，没有任意资金 HTTP 接口。order 只依赖 `product.api` 和 `wallet.api`，不依赖 provider/message，避免编排形成模块环；所有 GET 均为只读且无订单、状态或资金副作用。
+
+`identity` 模块映射 V13 的单例商品配置、身份库存和购买事实。姓名与身份证号使用独立敏感文本保护器保存认证密文，身份证号另保存确定摘要用于数据库唯一约束；购买事务锁定用户和库存，复用 `WalletLedger` 的冻结/扣款幂等链后把库存一次性标为已使用。客户购买历史在 JDBC 查询中下推 `purchased_at > now - 20 分钟`，响应附带确定的 `expiresAt`，精确边界及过期幂等重放返回安全不存在/过期结果且不再次解密或扣款。ADMIN 可以手工添加或批量导入；删除先对库存行加悲观锁，并以 `DELETE ... WHERE used = 0` 再确认，只允许未使用记录。成功维护写入仅含库存 ID、来源和原因白名单的操作审计，不保存姓名、身份证号或原始请求；购买、资金和已使用库存事实不因客户投影到期而删除。
 
 P2-012 已在纵向切片之上建立商品、钱包和订单的跨模块验收层：H2 Web/事务测试使用真实应用服务和 HTTP 边界完成“可售商品 → 开户充值 → 创建冻结 → 查询/历史 → 取消解冻”，并通过同时间排序、双请求余额竞争和状态历史故障注入验证稳定分页、锁顺序与原子回滚；显式 MySQL 门控在外层事务中验证 V2/V4/V5 的精确金额、版本、幂等键和流水引用映射。该验收层只增加测试，不改变模块依赖、生产 API 或 Flyway；完整覆盖与延后边界见 [P2_INTEGRATION_TEST_MATRIX.md](./docs/testing/P2_INTEGRATION_TEST_MATRIX.md)。
 

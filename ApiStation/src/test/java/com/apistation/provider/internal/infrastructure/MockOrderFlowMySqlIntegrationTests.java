@@ -5,6 +5,7 @@ import com.apistation.order.internal.application.CreateOrderResult;
 import com.apistation.order.internal.application.OrderCreationService;
 import com.apistation.provider.internal.application.SmsOrderFlowOutcome;
 import com.apistation.provider.internal.application.SmsOrderFlowService;
+import com.apistation.provider.internal.application.ProviderRegistrationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ class MockOrderFlowMySqlIntegrationTests {
     private final JdbcTemplate jdbcTemplate;
     private final OrderCreationService orderCreationService;
     private final SmsOrderFlowService flowService;
+    private final ProviderRegistrationService providerRegistrationService;
     private final MockOrderFlowIntegrationTests.ScenarioControl scenarios;
 
     @Autowired
@@ -50,10 +52,12 @@ class MockOrderFlowMySqlIntegrationTests {
             JdbcTemplate jdbcTemplate,
             OrderCreationService orderCreationService,
             SmsOrderFlowService flowService,
+            ProviderRegistrationService providerRegistrationService,
             MockOrderFlowIntegrationTests.ScenarioControl scenarios) {
         this.jdbcTemplate = jdbcTemplate;
         this.orderCreationService = orderCreationService;
         this.flowService = flowService;
+        this.providerRegistrationService = providerRegistrationService;
         this.scenarios = scenarios;
     }
 
@@ -70,15 +74,16 @@ class MockOrderFlowMySqlIntegrationTests {
     void realMySqlCompletesAndDeduplicatesSuccessAndRestoresNoStockFunds() throws Exception {
         boolean providerExisted = countBy(
                 "select count(*) from provider where provider_code = 'MOCK'") > 0;
+        Long mockProviderId = providerRegistrationService.requireActive("MOCK");
         List<Fixture> fixtures = new ArrayList<>();
         try {
             scenarios.set(MockSmsProviderScenario.SUCCESS);
             Fixture success = fixture("mysql_success");
             fixtures.add(success);
             assertEquals(SmsOrderFlowOutcome.COMPLETED,
-                    flowService.execute(success.orderNo()).outcome());
+                    flowService.execute(success.orderNo(), mockProviderId).outcome());
             assertEquals(SmsOrderFlowOutcome.TERMINAL,
-                    flowService.execute(success.orderNo()).outcome());
+                    flowService.execute(success.orderNo(), mockProviderId).outcome());
 
             assertEquals("COMPLETED", text(
                     "select status from sms_order where id = ?", success.orderId()));
@@ -99,7 +104,7 @@ class MockOrderFlowMySqlIntegrationTests {
             Fixture noStock = fixture("mysql_no_stock");
             fixtures.add(noStock);
             assertEquals(SmsOrderFlowOutcome.FAILED,
-                    flowService.execute(noStock.orderNo()).outcome());
+                    flowService.execute(noStock.orderNo(), mockProviderId).outcome());
             assertEquals("FAILED", text(
                     "select status from sms_order where id = ?", noStock.orderId()));
             assertEquals(0, countForOrder("sms_number", noStock.orderId()));

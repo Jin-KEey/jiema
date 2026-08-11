@@ -8,7 +8,9 @@ public record SmsMessageQuery(
         String orderNo,
         String externalAllocationId,
         Instant receivedAfter,
-        int limit
+        int limit,
+        SmsProductMode productType,
+        String receptionKeyword
 ) {
 
     public SmsMessageQuery {
@@ -17,5 +19,21 @@ public record SmsMessageQuery(
         externalAllocationId = SmsProviderContractRules.identifier(
                 externalAllocationId, "externalAllocationId", 128);
         limit = SmsProviderContractRules.range(limit, "limit", 1, 100);
+        productType = SmsProviderContractRules.required(productType, "productType");
+        if (productType == SmsProductMode.GENERAL_SMS) {
+            receptionKeyword = SmsProviderContractRules.identifier(
+                    receptionKeyword, "receptionKeyword", 128);
+        } else if (receptionKeyword != null && !receptionKeyword.isBlank()) {
+            throw new IllegalArgumentException("receptionKeyword is unsupported");
+        } else {
+            receptionKeyword = null;
+        }
+    }
+
+    public SmsMessageQuery(
+            String requestId, String orderNo, String externalAllocationId,
+            Instant receivedAfter, int limit) {
+        this(requestId, orderNo, externalAllocationId, receivedAfter, limit,
+                SmsProductMode.VERIFICATION_CODE, null);
     }
 }

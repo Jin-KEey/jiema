@@ -245,7 +245,7 @@ class OrderStatusHistoryIntegrationTests {
     }
 
     private long insertOrder(String orderNo, Long userId, long skuId) {
-        LocalDateTime createdAt = LocalDateTime.of(2026, 8, 1, 9, 0);
+        LocalDateTime createdAt = LocalDateTime.now().minusMinutes(1);
         jdbcTemplate.update("""
                 insert into sms_order (
                     order_no, user_id, product_sku_id, country_code_snapshot,

@@ -5,6 +5,7 @@ import com.apistation.order.internal.domain.OrderCancellationOutcome;
 import com.apistation.order.internal.domain.OrderExpirationOutcome;
 import com.apistation.order.internal.domain.OrderMessageCompletionOutcome;
 import com.apistation.order.internal.domain.SmsOrder;
+import com.apistation.product.api.ProductType;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -42,6 +43,24 @@ class SmsOrderTests {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> order(new BigDecimal("1.0000"), now, now));
+    }
+
+    @Test
+    void generalSmsRequiresKeywordAndIncludesItInIdempotencyIdentity() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 8, 12, 0);
+        SmsOrder order = SmsOrder.create(
+                "SO-GENERAL", 7L, 9L, "CN", "GENERAL", "通用短信",
+                ProductType.GENERAL_SMS, "网易", new BigDecimal("1.0000"),
+                "CNY", "idem-general", "127.0.0.1", now, now.plusMinutes(20));
+
+        assertEquals(ProductType.GENERAL_SMS, order.productTypeSnapshot());
+        assertEquals("网易", order.receptionKeyword());
+        assertTrue(order.matchesCreateRequest(9L, " 网易 "));
+        assertFalse(order.matchesCreateRequest(9L, "百度"));
+        assertThrows(IllegalArgumentException.class, () -> SmsOrder.create(
+                "SO-GENERAL-EMPTY", 7L, 9L, "CN", "GENERAL", "通用短信",
+                ProductType.GENERAL_SMS, null, new BigDecimal("1.0000"),
+                "CNY", "idem-general-empty", "127.0.0.1", now, now.plusMinutes(20)));
     }
 
     @Test

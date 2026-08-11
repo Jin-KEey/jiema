@@ -80,7 +80,7 @@ class CapacityBaselineMySqlIntegrationTests {
                     .locations("classpath:db/migration")
                     .cleanDisabled(true)
                     .load();
-            assertEquals(11, flyway.migrate().migrationsExecuted);
+            assertEquals(18, flyway.migrate().migrationsExecuted);
 
             context = startApplication(settings, database);
             DataSource dataSource = context.getBean(DataSource.class);
